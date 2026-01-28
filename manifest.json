@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "Colonist Game Tracker",
+  "version": "0.1.0",
+  "description": "Captures game data from colonist.io for stats and analysis",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://colonist.io/*",
+    "https://*.colonist.io/*"
+  ],
+  "background": {
+    "service_worker": "scripts/background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://colonist.io/*",
+        "https://*.colonist.io/*"
+      ],
+      "js": ["scripts/inject.js"],
+      "run_at": "document_start"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["scripts/interceptor.js", "lib/msgpack.min.js"],
+      "matches": ["https://colonist.io/*", "https://*.colonist.io/*"]
+    }
+  ]
+}
