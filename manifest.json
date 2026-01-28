@@ -19,14 +19,17 @@
         "https://colonist.io/*",
         "https://*.colonist.io/*"
       ],
-      "js": ["scripts/inject.js"],
-      "run_at": "document_start"
-    }
-  ],
-  "web_accessible_resources": [
+      "js": ["lib/msgpack.min.js", "scripts/interceptor.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
     {
-      "resources": ["scripts/interceptor.js", "lib/msgpack.min.js"],
-      "matches": ["https://colonist.io/*", "https://*.colonist.io/*"]
+      "matches": [
+        "https://colonist.io/*",
+        "https://*.colonist.io/*"
+      ],
+      "js": ["scripts/relay.js"],
+      "run_at": "document_start"
     }
   ]
 }
