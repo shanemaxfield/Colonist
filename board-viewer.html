@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Colonist Board Viewer</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      margin: 0;
+      padding: 1rem;
+      background: #1a1a2e;
+      color: #eee;
+      min-height: 100vh;
+    }
+    h1 { margin-top: 0; font-size: 1.25rem; }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      align-items: center;
+      margin-bottom: 1rem;
+    }
+    .controls label { display: flex; align-items: center; gap: 0.25rem; }
+    .controls input[type="file"] { max-width: 220px; }
+    textarea {
+      width: 100%;
+      max-width: 480px;
+      height: 100px;
+      background: #16213e;
+      color: #eee;
+      border: 1px solid #0f3460;
+      border-radius: 6px;
+      padding: 0.5rem;
+      font-size: 12px;
+      font-family: ui-monospace, monospace;
+    }
+    button {
+      background: #0f3460;
+      color: #eee;
+      border: 1px solid #e94560;
+      border-radius: 6px;
+      padding: 0.4rem 0.8rem;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    button:hover { background: #16213e; }
+    #canvas {
+      display: block;
+      background: #16213e;
+      border-radius: 8px;
+      max-width: 100%;
+      height: auto;
+    }
+    .legend {
+      margin-top: 1rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem;
+      font-size: 12px;
+    }
+    .legend span { display: inline-flex; align-items: center; gap: 0.35rem; }
+    .legend .swatch { width: 14px; height: 14px; border-radius: 2px; }
+    .error { color: #e94560; margin-top: 0.5rem; }
+  </style>
+</head>
+<body>
+  <h1>Colonist Board Viewer</h1>
+  <p>Paste a game dump JSON below (or load <code>sample-game-dump.json</code>), then click <strong>Render</strong>.</p>
+  <div class="controls">
+    <textarea id="jsonInput" placeholder='Paste dump JSON here (e.g. from dump-current-game.js output)'></textarea>
+    <div>
+      <label><input type="file" id="fileInput" accept=".json,application/json" /> Load file</label>
+    </div>
+    <button type="button" id="renderBtn">Render</button>
+    <label><input type="checkbox" id="showPieces" checked /> Settlements & roads</label>
+  </div>
+  <div id="error" class="error" hidden></div>
+  <canvas id="canvas"></canvas>
+  <div class="legend" id="legend"></div>
+
+  <script>
+    (function () {
+      const TERRAIN = {
+        0: { name: 'Desert', fill: '#8b7355', stroke: '#6b5344' },
+        1: { name: 'Wood', fill: '#2d5a27', stroke: '#1e3d1a' },
+        2: { name: 'Brick', fill: '#b22222', stroke: '#8b0000' },
+        3: { name: 'Wheat', fill: '#daa520', stroke: '#b8860b' },
+        4: { name: 'Sheep', fill: '#90ee90', stroke: '#228b22' },
+        5: { name: 'Ore', fill: '#4a4a4a', stroke: '#2f2f2f' },
+      };
+      const PORT_TYPE = {
+        1: '3:1',
+        2: '2:1 Brick',
+        3: '2:1 Wool',
+        4: '2:1 Grain',
+        5: '2:1 Lumber',
+        6: '2:1 Ore',
+      };
+      const PLAYER_COLOR = {
+        1: '#c0392b',
+        2: '#ecf0f1',
+        3: '#e67e22',
+        5: '#3498db',
+      };
+      const SQ3 = Math.sqrt(3);
+
+      function axialToPixel(axialX, axialY, size) {
+        const px = size * SQ3 * (axialX + axialY / 2);
+        const py = size * (3 / 2) * axialY;
+        return { x: px, y: py };
+      }
+
+      function cubeToPixel(cubeX, cubeY, cubeZ, size) {
+        return axialToPixel(cubeX, cubeZ, size);
+      }
+
+      function drawHex(ctx, cx, cy, size, fill, stroke) {
+        ctx.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const angle = (Math.PI / 3) * i + Math.PI / 6;
+          const x = cx + size * Math.cos(angle);
+          const y = cy + size * Math.sin(angle);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+
+      function getData() {
+        const raw = document.getElementById('jsonInput').value.trim();
+        if (!raw) return null;
+        try {
+          return JSON.parse(raw);
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function showError(msg) {
+        const el = document.getElementById('error');
+        el.textContent = msg;
+        el.hidden = !msg;
+      }
+
+      function render() {
+        const data = getData();
+        showError('');
+        if (!data || !data.initialLayout || !data.initialLayout.mapState) {
+          showError('Invalid or missing dump: need initialLayout.mapState.');
+          return;
+        }
+
+        const mapState = data.initialLayout.mapState;
+        const tileHexStates = mapState.tileHexStates || {};
+        const portEdgeStates = mapState.portEdgeStates || {};
+        const tileCornerStates = mapState.tileCornerStates || {};
+        const tileEdgeStates = mapState.tileEdgeStates || {};
+        const robberState = data.initialLayout.robberState || {};
+        const showPieces = document.getElementById('showPieces').checked;
+
+        const hexSize = 28;
+        const hexRadius = hexSize;
+        const padding = 50;
+
+        const hexEntries = Object.entries(tileHexStates);
+        if (hexEntries.length === 0) {
+          showError('No tileHexStates in mapState.');
+          return;
+        }
+
+        let minPx = Infinity, minPy = Infinity, maxPx = -Infinity, maxPy = -Infinity;
+        const hexPixels = [];
+        for (const [key, hex] of hexEntries) {
+          const { x: ax, y: ay } = hex;
+          const { x: px, y: py } = axialToPixel(ax, ay, hexRadius);
+          hexPixels.push({ key, hex, px, py });
+          minPx = Math.min(minPx, px - hexRadius);
+          minPy = Math.min(minPy, py - hexRadius);
+          maxPx = Math.max(maxPx, px + hexRadius);
+          maxPy = Math.max(maxPy, py + hexRadius);
+        }
+
+        const corners = Object.values(tileCornerStates);
+        for (const c of corners) {
+          const { x: px, y: py } = cubeToPixel(c.x, c.y, c.z, hexRadius);
+          minPx = Math.min(minPx, px - 8);
+          minPy = Math.min(minPy, py - 8);
+          maxPx = Math.max(maxPx, px + 8);
+          maxPy = Math.max(maxPy, py + 8);
+        }
+
+        const portEdges = Object.values(portEdgeStates);
+        for (const p of portEdges) {
+          const { x: px, y: py } = cubeToPixel(p.x, p.y, p.z, hexRadius);
+          minPx = Math.min(minPx, px - 12);
+          minPy = Math.min(minPy, py - 12);
+          maxPx = Math.max(maxPx, px + 12);
+          maxPy = Math.max(maxPy, py + 12);
+        }
+
+        const width = Math.ceil(maxPx - minPx + 2 * padding);
+        const height = Math.ceil(maxPy - minPy + 2 * padding);
+        const offsetX = -minPx + padding;
+        const offsetY = -minPy + padding;
+
+        const canvas = document.getElementById('canvas');
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = width * dpr;
+        canvas.height = height * dpr;
+        canvas.style.width = width + 'px';
+        canvas.style.height = height + 'px';
+        const ctx = canvas.getContext('2d');
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, width, height);
+
+        function toScreen(px, py) {
+          return { x: px + offsetX, y: py + offsetY };
+        }
+
+        const robberTileIndex = robberState.locationTileIndex != null ? String(robberState.locationTileIndex) : null;
+
+        for (const { key, hex, px, py } of hexPixels) {
+          const { x: sx, y: sy } = toScreen(px, py);
+          const terrain = TERRAIN[hex.type] || TERRAIN[0];
+          drawHex(ctx, sx, sy, hexRadius, terrain.fill, terrain.stroke);
+
+          const num = hex.diceNumber;
+          if (num > 0) {
+            ctx.fillStyle = num === 6 || num === 8 ? '#b71c1c' : '#111';
+            ctx.font = 'bold 14px system-ui';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(String(num), sx, sy);
+          }
+        }
+
+        for (const [key, port] of Object.entries(portEdgeStates)) {
+          const { x: px, y: py } = cubeToPixel(port.x, port.y, port.z, hexRadius);
+          const { x: sx, y: sy } = toScreen(px, py);
+          const label = PORT_TYPE[port.type] || '?';
+          ctx.fillStyle = '#1a1a2e';
+          ctx.strokeStyle = '#e94560';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 14, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#eee';
+          ctx.font = '10px system-ui';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(label, sx, sy);
+        }
+
+        if (showPieces) {
+          for (const [key, edge] of Object.entries(tileEdgeStates)) {
+            if (edge.owner == null || edge.type !== 1) continue;
+            const { x: px, y: py } = cubeToPixel(edge.x, edge.y, edge.z, hexRadius);
+            const { x: sx, y: sy } = toScreen(px, py);
+            ctx.strokeStyle = PLAYER_COLOR[edge.owner] || '#888';
+            ctx.lineWidth = 6;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(sx - 6, sy);
+            ctx.lineTo(sx + 6, sy);
+            ctx.stroke();
+          }
+
+          for (const [key, corner] of Object.entries(tileCornerStates)) {
+            if (corner.owner == null) continue;
+            const { x: px, y: py } = cubeToPixel(corner.x, corner.y, corner.z, hexRadius);
+            const { x: sx, y: sy } = toScreen(px, py);
+            const isCity = corner.buildingType === 2;
+            const color = PLAYER_COLOR[corner.owner] || '#888';
+            ctx.fillStyle = color;
+            ctx.strokeStyle = '#111';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(sx, sy, isCity ? 10 : 8, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            if (isCity) {
+              ctx.strokeStyle = '#111';
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.arc(sx, sy, 5, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+          }
+        }
+
+        if (robberState.isActive && robberTileIndex != null && tileHexStates[robberTileIndex]) {
+          const hex = tileHexStates[robberTileIndex];
+          const { x: px, y: py } = axialToPixel(hex.x, hex.y, hexRadius);
+          const { x: sx, y: sy } = toScreen(px, py);
+          ctx.fillStyle = '#2c2c2c';
+          ctx.strokeStyle = '#111';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 12, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#eee';
+          ctx.font = 'bold 12px system-ui';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('R', sx, sy);
+        }
+
+        const legendEl = document.getElementById('legend');
+        legendEl.innerHTML = Object.entries(TERRAIN).map(([t, o]) =>
+          `<span><span class="swatch" style="background:${o.fill}"></span> ${o.name}</span>`
+        ).join('');
+      }
+
+      document.getElementById('renderBtn').addEventListener('click', render);
+      document.getElementById('fileInput').addEventListener('change', (e) => {
+        const f = e.target.files[0];
+        if (!f) return;
+        const r = new FileReader();
+        r.onload = () => {
+          document.getElementById('jsonInput').value = r.result;
+          showError('');
+        };
+        r.readAsText(f);
+      });
+      document.getElementById('showPieces').addEventListener('change', () => { if (getData()) render(); });
+    })();
+  </script>
+</body>
+</html>

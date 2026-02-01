@@ -26,6 +26,20 @@ Intercepts WebSocket data from [colonist.io](https://colonist.io) to capture gam
 4. Click **Load unpacked** and select this project folder
 5. Navigate to [colonist.io](https://colonist.io) and start a game
 
+## Collecting fresh data
+
+To make sure you're only collecting data from a **new** game:
+
+1. **Clear current game**  
+   Open `chrome://extensions/` → find **Colonist Game Tracker** → click **"service worker"** (link opens the extension console). In that console, paste and run the contents of `scripts/clear-current-game.js`, or run:
+   ```js
+   chrome.storage.local.remove("colonist_current_game", () => console.log("Current game cleared."));
+   ```
+2. **Start or join a new game**  
+   Reload colonist.io (or open a new match). When the game loads, the first event is `BuildGame`, and that becomes the only data in `colonist_current_game`.
+3. **Optional check**  
+   After the game has started, run `scripts/dump-current-game.js` in the service worker console and confirm `meta.startedAtReadable` and `initialLayout.gameSettings.id` match the game you just joined.
+
 ## Verify It Works
 
 1. Open DevTools on colonist.io (`F12`)
@@ -53,6 +67,9 @@ scripts/
   inject.js                — Content script, injects interceptor into page
   interceptor.js           — WebSocket monkey-patch + MessagePack decoder
   background.js            — Service worker: storage + Sheets webhook
+  clear-current-game.js    — Run in service worker console to clear current game (fresh data)
+  dump-current-game.js     — Run in service worker console to dump in-progress game JSON
+  dump-last-game.js        — Run in service worker console to dump last completed game
   google-apps-script.js    — Google Apps Script code (deploy separately)
 lib/
   msgpack.min.js           — Bundled @msgpack/msgpack for browser use
