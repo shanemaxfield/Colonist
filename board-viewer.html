@@ -5,157 +5,618 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Colonist Board Viewer</title>
   <style>
-    * { box-sizing: border-box; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       font-family: system-ui, -apple-system, sans-serif;
-      margin: 0;
-      padding: 1rem;
-      background: #1a1a2e;
-      color: #eee;
+      background: #0f1923;
+      color: #d4d4d4;
       min-height: 100vh;
     }
-    h1 { margin-top: 0; font-size: 1.25rem; }
+    .app {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+    header {
+      background: #1a2634;
+      border-bottom: 1px solid #2a3a4a;
+      padding: 0.75rem 1.25rem;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+    header h1 {
+      font-size: 1.1rem;
+      color: #e0c882;
+      white-space: nowrap;
+    }
     .controls {
       display: flex;
-      flex-wrap: wrap;
       gap: 0.5rem;
       align-items: center;
-      margin-bottom: 1rem;
+      flex-wrap: wrap;
+      flex: 1;
     }
-    .controls label { display: flex; align-items: center; gap: 0.25rem; }
-    .controls input[type="file"] { max-width: 220px; }
-    textarea {
-      width: 100%;
-      max-width: 480px;
-      height: 100px;
-      background: #16213e;
-      color: #eee;
-      border: 1px solid #0f3460;
-      border-radius: 6px;
-      padding: 0.5rem;
-      font-size: 12px;
-      font-family: ui-monospace, monospace;
-    }
-    button {
-      background: #0f3460;
-      color: #eee;
-      border: 1px solid #e94560;
-      border-radius: 6px;
-      padding: 0.4rem 0.8rem;
+    .controls label {
+      display: flex;
+      align-items: center;
+      gap: 0.25rem;
+      font-size: 13px;
       cursor: pointer;
-      font-size: 14px;
     }
-    button:hover { background: #16213e; }
+    .controls input[type="file"] {
+      max-width: 180px;
+      font-size: 12px;
+    }
+    .btn {
+      background: #2a5a3a;
+      color: #e0e0e0;
+      border: 1px solid #3a7a4a;
+      border-radius: 4px;
+      padding: 0.35rem 0.75rem;
+      cursor: pointer;
+      font-size: 13px;
+      transition: background 0.15s;
+    }
+    .btn:hover { background: #3a7a4a; }
+    .btn-paste {
+      background: #1a3a5a;
+      border-color: #2a5a8a;
+    }
+    .btn-paste:hover { background: #2a5a8a; }
+    .main-area {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+    .sidebar {
+      width: 280px;
+      min-width: 240px;
+      background: #1a2634;
+      border-right: 1px solid #2a3a4a;
+      overflow-y: auto;
+      padding: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+    .sidebar h2 {
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #8a9aaa;
+      margin-bottom: 0.4rem;
+    }
+    .game-info { font-size: 12px; line-height: 1.6; }
+    .game-info dt { color: #7a8a9a; display: inline; }
+    .game-info dd { display: inline; color: #ccc; margin-left: 0; }
+    .game-info dd::after { content: ''; display: block; }
+    .player-list { list-style: none; }
+    .player-list li {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.35rem 0;
+      font-size: 13px;
+      border-bottom: 1px solid #1e2e3e;
+    }
+    .player-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(255,255,255,0.3);
+      flex-shrink: 0;
+    }
+    .player-name { flex: 1; }
+    .player-you {
+      font-size: 10px;
+      background: #2a5a3a;
+      color: #9fd;
+      padding: 1px 5px;
+      border-radius: 3px;
+    }
+    .player-country {
+      font-size: 11px;
+      color: #6a7a8a;
+    }
+    .legend-section { margin-top: auto; }
+    .legend-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.3rem 0.75rem;
+      font-size: 12px;
+    }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+    .legend-swatch {
+      width: 16px;
+      height: 16px;
+      border-radius: 3px;
+      border: 1px solid rgba(255,255,255,0.15);
+      flex-shrink: 0;
+    }
+    .canvas-area {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: auto;
+      padding: 1rem;
+      background: #0d1520;
+    }
     #canvas {
-      display: block;
-      background: #16213e;
       border-radius: 8px;
       max-width: 100%;
       height: auto;
     }
-    .legend {
-      margin-top: 1rem;
+    .input-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.7);
       display: flex;
-      flex-wrap: wrap;
-      gap: 1rem;
-      font-size: 12px;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
     }
-    .legend span { display: inline-flex; align-items: center; gap: 0.35rem; }
-    .legend .swatch { width: 14px; height: 14px; border-radius: 2px; }
-    .error { color: #e94560; margin-top: 0.5rem; }
+    .input-overlay[hidden] { display: none; }
+    .input-panel {
+      background: #1a2634;
+      border: 1px solid #2a3a4a;
+      border-radius: 8px;
+      padding: 1.5rem;
+      width: 90%;
+      max-width: 600px;
+    }
+    .input-panel h2 { font-size: 1rem; color: #e0c882; margin-bottom: 0.75rem; }
+    .input-panel textarea {
+      width: 100%;
+      height: 200px;
+      background: #0d1520;
+      color: #d4d4d4;
+      border: 1px solid #2a3a4a;
+      border-radius: 4px;
+      padding: 0.5rem;
+      font-size: 12px;
+      font-family: ui-monospace, 'Cascadia Code', monospace;
+      resize: vertical;
+    }
+    .input-panel .actions {
+      display: flex;
+      gap: 0.5rem;
+      margin-top: 0.75rem;
+      justify-content: flex-end;
+    }
+    .error-msg {
+      color: #e94560;
+      font-size: 13px;
+      padding: 0.5rem 1rem;
+      text-align: center;
+    }
+    .error-msg[hidden] { display: none; }
+    .empty-state {
+      text-align: center;
+      color: #5a6a7a;
+      font-size: 14px;
+      padding: 2rem;
+    }
+    .empty-state p { margin-bottom: 1rem; }
+    @media (max-width: 768px) {
+      .main-area { flex-direction: column; }
+      .sidebar { width: 100%; min-width: unset; border-right: none; border-bottom: 1px solid #2a3a4a; max-height: 200px; }
+    }
   </style>
 </head>
 <body>
-  <h1>Colonist Board Viewer</h1>
-  <p>Paste a game dump JSON below (or load <code>sample-game-dump.json</code>), then click <strong>Render</strong>.</p>
-  <div class="controls">
-    <textarea id="jsonInput" placeholder='Paste dump JSON here (e.g. from dump-current-game.js output)'></textarea>
-    <div>
-      <label><input type="file" id="fileInput" accept=".json,application/json" /> Load file</label>
+  <div class="app">
+    <header>
+      <h1>Colonist Board Viewer</h1>
+      <div class="controls">
+        <label><input type="file" id="fileInput" accept=".json,application/json" /> </label>
+        <button class="btn btn-paste" id="pasteBtn">Paste JSON</button>
+        <button class="btn" id="renderBtn">Render</button>
+        <label><input type="checkbox" id="showPieces" checked /> Pieces</label>
+        <label><input type="checkbox" id="showCoords" /> Coords</label>
+      </div>
+    </header>
+
+    <div class="error-msg" id="error" hidden></div>
+
+    <div class="main-area">
+      <aside class="sidebar" id="sidebar">
+        <div id="gameInfoSection">
+          <h2>Game Info</h2>
+          <dl class="game-info" id="gameInfo">
+            <dd style="color:#5a6a7a">Load a game dump to see details</dd>
+          </dl>
+        </div>
+        <div id="playerSection">
+          <h2>Players</h2>
+          <ul class="player-list" id="playerList"></ul>
+        </div>
+        <div class="legend-section">
+          <h2>Terrain</h2>
+          <div class="legend-grid" id="legend"></div>
+        </div>
+      </aside>
+
+      <div class="canvas-area">
+        <div id="emptyState" class="empty-state">
+          <p>No board loaded yet.</p>
+          <p>Paste a game dump JSON or load a <code>.json</code> file, then click <strong>Render</strong>.</p>
+        </div>
+        <canvas id="canvas" style="display:none"></canvas>
+      </div>
     </div>
-    <button type="button" id="renderBtn">Render</button>
-    <label><input type="checkbox" id="showPieces" checked /> Settlements & roads</label>
+
+    <div class="input-overlay" id="inputOverlay" hidden>
+      <div class="input-panel">
+        <h2>Paste Game Dump JSON</h2>
+        <textarea id="jsonInput" placeholder='{"meta":{...},"initialLayout":{...}}'></textarea>
+        <div class="actions">
+          <button class="btn btn-paste" id="cancelPaste">Cancel</button>
+          <button class="btn" id="confirmPaste">Load &amp; Render</button>
+        </div>
+      </div>
+    </div>
   </div>
-  <div id="error" class="error" hidden></div>
-  <canvas id="canvas"></canvas>
-  <div class="legend" id="legend"></div>
 
   <script>
     (function () {
+      /* ── Constants ── */
       const TERRAIN = {
-        0: { name: 'Desert', fill: '#8b7355', stroke: '#6b5344' },
-        1: { name: 'Wood', fill: '#2d5a27', stroke: '#1e3d1a' },
-        2: { name: 'Brick', fill: '#b22222', stroke: '#8b0000' },
-        3: { name: 'Wheat', fill: '#daa520', stroke: '#b8860b' },
-        4: { name: 'Sheep', fill: '#90ee90', stroke: '#228b22' },
-        5: { name: 'Ore', fill: '#4a4a4a', stroke: '#2f2f2f' },
+        0: { name: 'Desert',  fill: '#c2b280', stroke: '#a89860', icon: '' },
+        1: { name: 'Wood',    fill: '#2d6e2d', stroke: '#1a4a1a', icon: '' },
+        2: { name: 'Brick',   fill: '#b83a2a', stroke: '#8b1a0a', icon: '' },
+        3: { name: 'Wheat',   fill: '#d4a017', stroke: '#b08600', icon: '' },
+        4: { name: 'Sheep',   fill: '#7ec87e', stroke: '#4a9a4a', icon: '' },
+        5: { name: 'Ore',     fill: '#6a6a78', stroke: '#45454f', icon: '' },
       };
-      const PORT_TYPE = {
-        1: '3:1',
-        2: '2:1 Brick',
-        3: '2:1 Wool',
-        4: '2:1 Grain',
-        5: '2:1 Lumber',
-        6: '2:1 Ore',
+
+      const PORT_RESOURCE = {
+        1: { label: '3:1', color: '#f5f5f5', bg: '#444' },
+        2: { label: 'Brick',  color: '#fff', bg: '#b83a2a' },
+        3: { label: 'Wool',   color: '#fff', bg: '#4a9a4a' },
+        4: { label: 'Grain',  color: '#fff', bg: '#d4a017' },
+        5: { label: 'Wood',   color: '#fff', bg: '#2d6e2d' },
+        6: { label: 'Ore',    color: '#fff', bg: '#6a6a78' },
       };
+
       const PLAYER_COLOR = {
-        1: '#c0392b',
-        2: '#ecf0f1',
-        3: '#e67e22',
-        5: '#3498db',
+        1: '#d63031',   // red
+        2: '#dfe6e9',   // white
+        3: '#e17055',   // orange
+        5: '#0984e3',   // blue
       };
+
+      const PLAYER_COLOR_NAME = {
+        1: 'Red', 2: 'White', 3: 'Orange', 5: 'Blue',
+      };
+
+      /* Probability dots for each dice number (how many ways to roll it) */
+      const PROB_DOTS = { 2:1, 3:2, 4:3, 5:4, 6:5, 8:5, 9:4, 10:3, 11:2, 12:1 };
+
       const SQ3 = Math.sqrt(3);
 
-      function axialToPixel(axialX, axialY, size) {
-        const px = size * SQ3 * (axialX + axialY / 2);
-        const py = size * (3 / 2) * axialY;
-        return { x: px, y: py };
+      /* ── Coordinate conversion ── */
+      function axialToPixel(ax, ay, size) {
+        return {
+          x: size * SQ3 * (ax + ay / 2),
+          y: size * 1.5 * ay,
+        };
       }
 
-      function cubeToPixel(cubeX, cubeY, cubeZ, size) {
-        return axialToPixel(cubeX, cubeZ, size);
+      /* Cube coords for corners/edges: treat x as axial-q, z as axial-r */
+      function cubeToPixel(cx, cy, cz, size) {
+        return axialToPixel(cx, cz, size);
+      }
+
+      /* ── Drawing helpers ── */
+      function hexPath(ctx, cx, cy, size) {
+        ctx.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const angle = Math.PI / 3 * i + Math.PI / 6;   // flat-top
+          const x = cx + size * Math.cos(angle);
+          const y = cy + size * Math.sin(angle);
+          i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+        }
+        ctx.closePath();
       }
 
       function drawHex(ctx, cx, cy, size, fill, stroke) {
-        ctx.beginPath();
-        for (let i = 0; i < 6; i++) {
-          const angle = (Math.PI / 3) * i + Math.PI / 6;
-          const x = cx + size * Math.cos(angle);
-          const y = cy + size * Math.sin(angle);
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
-        ctx.closePath();
+        hexPath(ctx, cx, cy, size);
         ctx.fillStyle = fill;
         ctx.fill();
         ctx.strokeStyle = stroke;
-        ctx.lineWidth = 1.5;
+        ctx.lineWidth = 2;
         ctx.stroke();
       }
 
+      function drawNumberToken(ctx, cx, cy, num) {
+        if (!num || num <= 0) return;
+        const isHot = num === 6 || num === 8;
+        const r = 14;
+
+        // Circle background
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fillStyle = '#fdf8e8';
+        ctx.fill();
+        ctx.strokeStyle = '#8a7a5a';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // Number
+        ctx.fillStyle = isHot ? '#c0392b' : '#2c3e50';
+        ctx.font = `bold ${isHot ? 16 : 14}px system-ui`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(num), cx, cy - 2);
+
+        // Probability dots
+        const dots = PROB_DOTS[num] || 0;
+        if (dots > 0) {
+          const dotR = 1.8;
+          const spacing = 5;
+          const startX = cx - (dots - 1) * spacing / 2;
+          ctx.fillStyle = isHot ? '#c0392b' : '#555';
+          for (let i = 0; i < dots; i++) {
+            ctx.beginPath();
+            ctx.arc(startX + i * spacing, cy + 8, dotR, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+
+      function drawPort(ctx, sx, sy, portType, hexSize, portCube, hexPixels, toScreen) {
+        const info = PORT_RESOURCE[portType] || PORT_RESOURCE[1];
+        const isGeneric = portType === 1;
+        const r = isGeneric ? 16 : 16;
+
+        // Find nearest hex center to draw a line toward
+        let nearest = null;
+        let minDist = Infinity;
+        for (const hp of hexPixels) {
+          const { x: hsx, y: hsy } = toScreen(hp.px, hp.py);
+          const d = Math.hypot(hsx - sx, hsy - sy);
+          if (d < minDist) { minDist = d; nearest = { x: hsx, y: hsy }; }
+        }
+
+        // Draw connecting line
+        if (nearest) {
+          const dx = nearest.x - sx;
+          const dy = nearest.y - sy;
+          const len = Math.hypot(dx, dy);
+          const nx = dx / len;
+          const ny = dy / len;
+          ctx.strokeStyle = '#e0c882';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.moveTo(sx + nx * (r + 2), sy + ny * (r + 2));
+          ctx.lineTo(sx + nx * (len * 0.6), sy + ny * (len * 0.6));
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        // Port circle
+        ctx.beginPath();
+        ctx.arc(sx, sy, r, 0, Math.PI * 2);
+        ctx.fillStyle = info.bg;
+        ctx.fill();
+        ctx.strokeStyle = '#e0c882';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Port label
+        ctx.fillStyle = info.color;
+        if (isGeneric) {
+          ctx.font = 'bold 11px system-ui';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('3:1', sx, sy);
+        } else {
+          ctx.font = 'bold 9px system-ui';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('2:1', sx, sy - 4);
+          ctx.font = '8px system-ui';
+          ctx.fillText(info.label, sx, sy + 5);
+        }
+      }
+
+      function drawRobber(ctx, sx, sy) {
+        // Shadow
+        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+        ctx.beginPath();
+        ctx.ellipse(sx, sy + 14, 10, 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Body
+        ctx.fillStyle = '#1a1a1a';
+        ctx.strokeStyle = '#555';
+        ctx.lineWidth = 1.5;
+        // Base
+        ctx.beginPath();
+        ctx.ellipse(sx, sy + 6, 9, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // Torso
+        ctx.beginPath();
+        ctx.ellipse(sx, sy - 2, 7, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // Head
+        ctx.beginPath();
+        ctx.arc(sx, sy - 12, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      function drawSettlement(ctx, sx, sy, color) {
+        ctx.fillStyle = color;
+        ctx.strokeStyle = '#111';
+        ctx.lineWidth = 1.5;
+        // House shape
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - 10);      // roof peak
+        ctx.lineTo(sx + 8, sy - 3);   // right roof
+        ctx.lineTo(sx + 8, sy + 6);   // right bottom
+        ctx.lineTo(sx - 8, sy + 6);   // left bottom
+        ctx.lineTo(sx - 8, sy - 3);   // left roof
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      function drawCity(ctx, sx, sy, color) {
+        ctx.fillStyle = color;
+        ctx.strokeStyle = '#111';
+        ctx.lineWidth = 1.5;
+        // Larger house with tower
+        ctx.beginPath();
+        ctx.moveTo(sx - 4, sy - 14);  // tower peak
+        ctx.lineTo(sx + 2, sy - 8);
+        ctx.lineTo(sx + 10, sy - 8);  // right top
+        ctx.lineTo(sx + 10, sy + 7);  // right bottom
+        ctx.lineTo(sx - 10, sy + 7);  // left bottom
+        ctx.lineTo(sx - 10, sy - 8);  // left
+        ctx.lineTo(sx - 4, sy - 14);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Door
+        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+        ctx.fillRect(sx - 2, sy + 1, 4, 6);
+      }
+
+      function drawRoad(ctx, sx, sy, color, edgeCube, hexSize) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 5;
+        ctx.lineCap = 'round';
+
+        // Determine road orientation from z coordinate
+        // z=0: horizontal-ish (NE-SW), z=1: vertical (N-S), z=2: horizontal-ish (NW-SE)
+        const len = 10;
+        let dx, dy;
+        const z = edgeCube.z;
+        if (z === 0) {        // NW-SE edge
+          dx = len * 0.85; dy = len * 0.5;
+        } else if (z === 1) { // N-S vertical edge
+          dx = 0; dy = len;
+        } else {              // NE-SW edge
+          dx = len * 0.85; dy = -len * 0.5;
+        }
+        ctx.beginPath();
+        ctx.moveTo(sx - dx, sy - dy);
+        ctx.lineTo(sx + dx, sy + dy);
+        ctx.stroke();
+
+        // Outline for contrast
+        ctx.strokeStyle = '#111';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(sx - dx, sy - dy);
+        ctx.lineTo(sx + dx, sy + dy);
+        ctx.stroke();
+      }
+
+      /* ── Data storage ── */
+      let currentData = null;
+
       function getData() {
-        const raw = document.getElementById('jsonInput').value.trim();
-        if (!raw) return null;
+        return currentData;
+      }
+
+      function setData(raw) {
         try {
-          return JSON.parse(raw);
+          const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+          if (!parsed || !parsed.initialLayout || !parsed.initialLayout.mapState) {
+            throw new Error('Missing initialLayout.mapState');
+          }
+          currentData = parsed;
+          return true;
         } catch (e) {
-          return null;
+          showError('Invalid JSON: ' + e.message);
+          return false;
         }
       }
 
       function showError(msg) {
         const el = document.getElementById('error');
-        el.textContent = msg;
+        el.textContent = msg || '';
         el.hidden = !msg;
       }
 
+      /* ── Sidebar updates ── */
+      function updateSidebar(data) {
+        const layout = data.initialLayout;
+        const meta = data.meta || {};
+        const gs = layout.gameSettings || {};
+
+        // Game info
+        const infoEl = document.getElementById('gameInfo');
+        const date = meta.startedAtReadable
+          ? new Date(meta.startedAtReadable).toLocaleString()
+          : (meta.startedAt ? new Date(meta.startedAt).toLocaleString() : 'Unknown');
+        const gameId = gs.id || 'Unknown';
+        const vpGoal = gs.victoryPointsToWin || 10;
+        const mapType = gs.mapSetting === 0 ? 'Standard' : `Map ${gs.mapSetting}`;
+        const source = meta.source || '';
+
+        infoEl.innerHTML = `
+          <dt>Game:</dt> <dd>${gameId}</dd>
+          <dt>Date:</dt> <dd>${date}</dd>
+          <dt>VP Goal:</dt> <dd>${vpGoal}</dd>
+          <dt>Map:</dt> <dd>${mapType}</dd>
+          <dt>Players:</dt> <dd>${gs.maxPlayers || 4}</dd>
+          ${meta.stateUpdateCount ? `<dt>Updates:</dt> <dd>${meta.stateUpdateCount}</dd>` : ''}
+          ${source ? `<dt>Source:</dt> <dd>${source}</dd>` : ''}
+        `;
+
+        // Players
+        const playerEl = document.getElementById('playerList');
+        const players = layout.playerUserStates || [];
+        const myColor = layout.playerColor;
+        const playOrder = layout.playOrder || [];
+
+        // Sort by play order
+        const sorted = [...players].sort((a, b) => {
+          const ai = playOrder.indexOf(a.selectedColor);
+          const bi = playOrder.indexOf(b.selectedColor);
+          return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
+        });
+
+        playerEl.innerHTML = sorted.map((p, i) => {
+          const c = p.selectedColor;
+          const colorHex = PLAYER_COLOR[c] || '#888';
+          const isYou = c === myColor;
+          const turnLabel = playOrder.indexOf(c) + 1;
+          return `<li>
+            <span class="player-dot" style="background:${colorHex}"></span>
+            <span class="player-name">${p.username}${isYou ? ' <span class="player-you">YOU</span>' : ''}</span>
+            <span class="player-country">${p.countryCode || ''}</span>
+          </li>`;
+        }).join('');
+      }
+
+      /* ── Main render ── */
       function render() {
         const data = getData();
         showError('');
-        if (!data || !data.initialLayout || !data.initialLayout.mapState) {
-          showError('Invalid or missing dump: need initialLayout.mapState.');
+        if (!data) {
+          showError('No data loaded. Paste or load a game dump JSON.');
           return;
         }
+
+        document.getElementById('emptyState').style.display = 'none';
+        const canvas = document.getElementById('canvas');
+        canvas.style.display = 'block';
+
+        updateSidebar(data);
 
         const mapState = data.initialLayout.mapState;
         const tileHexStates = mapState.tileHexStates || {};
@@ -164,45 +625,33 @@
         const tileEdgeStates = mapState.tileEdgeStates || {};
         const robberState = data.initialLayout.robberState || {};
         const showPieces = document.getElementById('showPieces').checked;
+        const showCoords = document.getElementById('showCoords').checked;
 
-        const hexSize = 28;
-        const hexRadius = hexSize;
-        const padding = 50;
+        const hexSize = 48;
+        const padding = 70;
 
+        // Pre-compute hex pixel positions
         const hexEntries = Object.entries(tileHexStates);
-        if (hexEntries.length === 0) {
-          showError('No tileHexStates in mapState.');
-          return;
-        }
+        if (hexEntries.length === 0) { showError('No hex tiles found.'); return; }
 
         let minPx = Infinity, minPy = Infinity, maxPx = -Infinity, maxPy = -Infinity;
         const hexPixels = [];
         for (const [key, hex] of hexEntries) {
-          const { x: ax, y: ay } = hex;
-          const { x: px, y: py } = axialToPixel(ax, ay, hexRadius);
+          const { x: px, y: py } = axialToPixel(hex.x, hex.y, hexSize);
           hexPixels.push({ key, hex, px, py });
-          minPx = Math.min(minPx, px - hexRadius);
-          minPy = Math.min(minPy, py - hexRadius);
-          maxPx = Math.max(maxPx, px + hexRadius);
-          maxPy = Math.max(maxPy, py + hexRadius);
+          minPx = Math.min(minPx, px - hexSize * 1.2);
+          minPy = Math.min(minPy, py - hexSize * 1.2);
+          maxPx = Math.max(maxPx, px + hexSize * 1.2);
+          maxPy = Math.max(maxPy, py + hexSize * 1.2);
         }
 
-        const corners = Object.values(tileCornerStates);
-        for (const c of corners) {
-          const { x: px, y: py } = cubeToPixel(c.x, c.y, c.z, hexRadius);
-          minPx = Math.min(minPx, px - 8);
-          minPy = Math.min(minPy, py - 8);
-          maxPx = Math.max(maxPx, px + 8);
-          maxPy = Math.max(maxPy, py + 8);
-        }
-
-        const portEdges = Object.values(portEdgeStates);
-        for (const p of portEdges) {
-          const { x: px, y: py } = cubeToPixel(p.x, p.y, p.z, hexRadius);
-          minPx = Math.min(minPx, px - 12);
-          minPy = Math.min(minPy, py - 12);
-          maxPx = Math.max(maxPx, px + 12);
-          maxPy = Math.max(maxPy, py + 12);
+        // Expand bounds for ports
+        for (const p of Object.values(portEdgeStates)) {
+          const { x: px, y: py } = cubeToPixel(p.x, p.y, p.z, hexSize);
+          minPx = Math.min(minPx, px - 20);
+          minPy = Math.min(minPy, py - 20);
+          maxPx = Math.max(maxPx, px + 20);
+          maxPy = Math.max(maxPy, py + 20);
         }
 
         const width = Math.ceil(maxPx - minPx + 2 * padding);
@@ -210,7 +659,6 @@
         const offsetX = -minPx + padding;
         const offsetY = -minPy + padding;
 
-        const canvas = document.getElementById('canvas');
         const dpr = window.devicePixelRatio || 1;
         canvas.width = width * dpr;
         canvas.height = height * dpr;
@@ -220,118 +668,174 @@
         ctx.scale(dpr, dpr);
         ctx.clearRect(0, 0, width, height);
 
+        // Background gradient
+        const bgGrad = ctx.createRadialGradient(width/2, height/2, 0, width/2, height/2, width * 0.6);
+        bgGrad.addColorStop(0, '#1a3050');
+        bgGrad.addColorStop(1, '#0d1520');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, width, height);
+
+        // Ocean water pattern behind hexes
+        ctx.fillStyle = '#1a4a7a';
+        ctx.beginPath();
+        const centerX = width / 2;
+        const centerY = height / 2;
+        ctx.arc(centerX, centerY, hexSize * 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#1a3a6a';
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, hexSize * 5, 0, Math.PI * 2);
+        ctx.fill();
+
         function toScreen(px, py) {
           return { x: px + offsetX, y: py + offsetY };
         }
 
-        const robberTileIndex = robberState.locationTileIndex != null ? String(robberState.locationTileIndex) : null;
-
+        // ── Draw hexes ──
         for (const { key, hex, px, py } of hexPixels) {
           const { x: sx, y: sy } = toScreen(px, py);
           const terrain = TERRAIN[hex.type] || TERRAIN[0];
-          drawHex(ctx, sx, sy, hexRadius, terrain.fill, terrain.stroke);
 
-          const num = hex.diceNumber;
-          if (num > 0) {
-            ctx.fillStyle = num === 6 || num === 8 ? '#b71c1c' : '#111';
-            ctx.font = 'bold 14px system-ui';
+          // Hex fill with subtle gradient
+          hexPath(ctx, sx, sy, hexSize);
+          const grad = ctx.createRadialGradient(sx - 5, sy - 8, 0, sx, sy, hexSize);
+          grad.addColorStop(0, lighten(terrain.fill, 15));
+          grad.addColorStop(1, terrain.fill);
+          ctx.fillStyle = grad;
+          ctx.fill();
+          ctx.strokeStyle = terrain.stroke;
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+
+          // Coordinate label (debug)
+          if (showCoords) {
+            ctx.fillStyle = 'rgba(255,255,255,0.5)';
+            ctx.font = '9px monospace';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(String(num), sx, sy);
+            ctx.fillText(`${hex.x},${hex.y}`, sx, sy + hexSize * 0.55);
           }
         }
 
-        for (const [key, port] of Object.entries(portEdgeStates)) {
-          const { x: px, y: py } = cubeToPixel(port.x, port.y, port.z, hexRadius);
+        // ── Draw number tokens (on top of hexes) ──
+        for (const { key, hex, px, py } of hexPixels) {
           const { x: sx, y: sy } = toScreen(px, py);
-          const label = PORT_TYPE[port.type] || '?';
-          ctx.fillStyle = '#1a1a2e';
-          ctx.strokeStyle = '#e94560';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.arc(sx, sy, 14, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = '#eee';
-          ctx.font = '10px system-ui';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(label, sx, sy);
+          drawNumberToken(ctx, sx, sy, hex.diceNumber);
         }
 
+        // ── Draw ports ──
+        for (const [key, port] of Object.entries(portEdgeStates)) {
+          const { x: px, y: py } = cubeToPixel(port.x, port.y, port.z, hexSize);
+          const { x: sx, y: sy } = toScreen(px, py);
+          drawPort(ctx, sx, sy, port.type, hexSize, port, hexPixels, toScreen);
+        }
+
+        // ── Draw robber ──
+        const robberTileIdx = robberState.locationTileIndex != null ? String(robberState.locationTileIndex) : null;
+        if (robberState.isActive && robberTileIdx && tileHexStates[robberTileIdx]) {
+          const rhex = tileHexStates[robberTileIdx];
+          const { x: rpx, y: rpy } = axialToPixel(rhex.x, rhex.y, hexSize);
+          const { x: rsx, y: rsy } = toScreen(rpx, rpy);
+          drawRobber(ctx, rsx, rsy);
+        }
+
+        // ── Draw pieces ──
         if (showPieces) {
+          // Roads
           for (const [key, edge] of Object.entries(tileEdgeStates)) {
             if (edge.owner == null || edge.type !== 1) continue;
-            const { x: px, y: py } = cubeToPixel(edge.x, edge.y, edge.z, hexRadius);
+            const { x: px, y: py } = cubeToPixel(edge.x, edge.y, edge.z, hexSize);
             const { x: sx, y: sy } = toScreen(px, py);
-            ctx.strokeStyle = PLAYER_COLOR[edge.owner] || '#888';
-            ctx.lineWidth = 6;
-            ctx.lineCap = 'round';
-            ctx.beginPath();
-            ctx.moveTo(sx - 6, sy);
-            ctx.lineTo(sx + 6, sy);
-            ctx.stroke();
+            drawRoad(ctx, sx, sy, PLAYER_COLOR[edge.owner] || '#888', edge, hexSize);
           }
 
+          // Settlements / cities
           for (const [key, corner] of Object.entries(tileCornerStates)) {
             if (corner.owner == null) continue;
-            const { x: px, y: py } = cubeToPixel(corner.x, corner.y, corner.z, hexRadius);
+            const { x: px, y: py } = cubeToPixel(corner.x, corner.y, corner.z, hexSize);
             const { x: sx, y: sy } = toScreen(px, py);
-            const isCity = corner.buildingType === 2;
             const color = PLAYER_COLOR[corner.owner] || '#888';
-            ctx.fillStyle = color;
-            ctx.strokeStyle = '#111';
-            ctx.lineWidth = 1.5;
-            ctx.beginPath();
-            ctx.arc(sx, sy, isCity ? 10 : 8, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
-            if (isCity) {
-              ctx.strokeStyle = '#111';
-              ctx.lineWidth = 1;
-              ctx.beginPath();
-              ctx.arc(sx, sy, 5, 0, Math.PI * 2);
-              ctx.stroke();
+            if (corner.buildingType === 2) {
+              drawCity(ctx, sx, sy, color);
+            } else {
+              drawSettlement(ctx, sx, sy, color);
             }
           }
         }
 
-        if (robberState.isActive && robberTileIndex != null && tileHexStates[robberTileIndex]) {
-          const hex = tileHexStates[robberTileIndex];
-          const { x: px, y: py } = axialToPixel(hex.x, hex.y, hexRadius);
-          const { x: sx, y: sy } = toScreen(px, py);
-          ctx.fillStyle = '#2c2c2c';
-          ctx.strokeStyle = '#111';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.arc(sx, sy, 12, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = '#eee';
-          ctx.font = 'bold 12px system-ui';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText('R', sx, sy);
-        }
-
+        // Build legend
         const legendEl = document.getElementById('legend');
         legendEl.innerHTML = Object.entries(TERRAIN).map(([t, o]) =>
-          `<span><span class="swatch" style="background:${o.fill}"></span> ${o.name}</span>`
+          `<div class="legend-item"><span class="legend-swatch" style="background:${o.fill}"></span> ${o.name}</div>`
         ).join('');
       }
 
-      document.getElementById('renderBtn').addEventListener('click', render);
-      document.getElementById('fileInput').addEventListener('change', (e) => {
+      /* Lighten a hex color by percent */
+      function lighten(hex, pct) {
+        const num = parseInt(hex.replace('#', ''), 16);
+        const r = Math.min(255, ((num >> 16) & 0xff) + pct);
+        const g = Math.min(255, ((num >> 8) & 0xff) + pct);
+        const b = Math.min(255, (num & 0xff) + pct);
+        return `rgb(${r},${g},${b})`;
+      }
+
+      /* ── Event wiring ── */
+      const renderBtn = document.getElementById('renderBtn');
+      const fileInput = document.getElementById('fileInput');
+      const pasteBtn = document.getElementById('pasteBtn');
+      const inputOverlay = document.getElementById('inputOverlay');
+      const cancelPaste = document.getElementById('cancelPaste');
+      const confirmPaste = document.getElementById('confirmPaste');
+      const jsonInput = document.getElementById('jsonInput');
+      const showPiecesChk = document.getElementById('showPieces');
+      const showCoordsChk = document.getElementById('showCoords');
+
+      renderBtn.addEventListener('click', render);
+
+      pasteBtn.addEventListener('click', () => {
+        inputOverlay.hidden = false;
+        jsonInput.focus();
+      });
+
+      cancelPaste.addEventListener('click', () => {
+        inputOverlay.hidden = true;
+      });
+
+      confirmPaste.addEventListener('click', () => {
+        const raw = jsonInput.value.trim();
+        if (raw && setData(raw)) {
+          inputOverlay.hidden = true;
+          render();
+        }
+      });
+
+      inputOverlay.addEventListener('click', (e) => {
+        if (e.target === inputOverlay) inputOverlay.hidden = true;
+      });
+
+      fileInput.addEventListener('change', (e) => {
         const f = e.target.files[0];
         if (!f) return;
         const r = new FileReader();
         r.onload = () => {
-          document.getElementById('jsonInput').value = r.result;
-          showError('');
+          if (setData(r.result)) {
+            showError('');
+            render();
+          }
         };
         r.readAsText(f);
       });
-      document.getElementById('showPieces').addEventListener('change', () => { if (getData()) render(); });
+
+      showPiecesChk.addEventListener('change', () => { if (getData()) render(); });
+      showCoordsChk.addEventListener('change', () => { if (getData()) render(); });
+
+      // Auto-load sample if available
+      fetch('sample-game-dump.json')
+        .then(r => { if (r.ok) return r.json(); throw new Error(); })
+        .then(d => {
+          if (setData(d)) render();
+        })
+        .catch(() => { /* no sample file, that's fine */ });
     })();
   </script>
 </body>
