@@ -1,17 +1,21 @@
 {
   "manifest_version": 3,
   "name": "Colonist Game Tracker",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Captures game data from colonist.io for stats and analysis",
   "permissions": [
-    "storage"
+    "unlimitedStorage"
   ],
   "host_permissions": [
     "https://colonist.io/*",
     "https://*.colonist.io/*"
   ],
+  "action": {
+    "default_title": "Open Colonist stats"
+  },
   "background": {
-    "service_worker": "scripts/background.js"
+    "service_worker": "scripts/background.js",
+    "type": "module"
   },
   "content_scripts": [
     {

@@ -1,22 +1,22 @@
 # Colonist Game Tracker — Chrome Extension
 
-Intercepts WebSocket data from [colonist.io](https://colonist.io) to capture game data for analysis.
+Records your games on [colonist.io](https://colonist.io) and shows personal stats. Everything is stored locally in the browser; nothing is sent anywhere.
 
 ## How It Works
 
-1. **inject.js** (content script) injects the interceptor into the page at `document_start`
-2. **interceptor.js** patches `WebSocket` before colonist.io connects, decodes MessagePack messages, and fires `CustomEvent`s back to the content script
-3. **inject.js** forwards those events to the background service worker via `chrome.runtime.sendMessage`
-4. **background.js** stores game data in `chrome.storage.local` and optionally POSTs to a Google Sheets webhook
+1. **interceptor.js** runs in the page at `document_start`, patches `WebSocket` before colonist.io connects, and decodes the MessagePack messages.
+2. **relay.js** forwards each message of the current game to the extension's service worker.
+3. **background.js** writes every message to IndexedDB, in order, with no cap on game length.
+4. **stats.html** turns each game's message log into a summary and shows all-time stats.
 
-### Tracked Events
+Game messages arrive as `{ id: "130", data: { type, payload } }`. Two types are understood so far:
 
-| Event | Description |
+| Type | Meaning |
 |---|---|
-| `BuildGame` | Full board layout, players, settings at game start |
-| `GameEndState` | Game outcome |
-| `GivePlayerResourcesFromTile` | Resource production per dice roll |
-| `GameStateUpdated` | Ongoing state changes |
+| `4` | Full snapshot: board layout, players, settings |
+| `91` | State update: a partial `diff` of the game state |
+
+Other message types are stored too (up to 300 per type per game) so they can be decoded later.
 
 ## Installation (Developer Mode)
 
@@ -24,53 +24,58 @@ Intercepts WebSocket data from [colonist.io](https://colonist.io) to capture gam
 2. Open `chrome://extensions/` in Chrome
 3. Enable **Developer mode** (top-right toggle)
 4. Click **Load unpacked** and select this project folder
-5. Navigate to [colonist.io](https://colonist.io) and start a game
+5. Open [colonist.io](https://colonist.io) and play a game
 
-## Collecting fresh data
+After updating the code, click the reload icon on the extension card and refresh any open colonist.io tab.
 
-To make sure you're only collecting data from a **new** game:
+## Stats page
 
-1. **Clear current game**  
-   Open `chrome://extensions/` → find **Colonist Game Tracker** → click **"service worker"** (link opens the extension console). In that console, paste and run the contents of `scripts/clear-current-game.js`, or run:
-   ```js
-   chrome.storage.local.remove("colonist_current_game", () => console.log("Current game cleared."));
-   ```
-2. **Start or join a new game**  
-   Reload colonist.io (or open a new match). When the game loads, the first event is `BuildGame`, and that becomes the only data in `colonist_current_game`.
-3. **Optional check**  
-   After the game has started, run `scripts/dump-current-game.js` in the service worker console and confirm `meta.startedAtReadable` and `initialLayout.gameSettings.id` match the game you just joined.
+Click the extension's toolbar icon to open it. It currently shows:
+
+- games recorded
+- most common starting number pattern and resource pattern (from your two starting settlements)
+- how many games you started with only 4 different resources
+- a list of games, each with **Export** (raw message log as JSON) and **Delete**
+
+**Export all data** downloads every recorded game.
+
+Not built yet: all-time resource collection, longest road / largest army, and win/loss. These need the remaining message types decoded from a full recorded game.
 
 ## Verify It Works
 
 1. Open DevTools on colonist.io (`F12`)
 2. In the **Console**, look for `[Colonist Tracker] WebSocket interceptor installed`
-3. Start a game — you should see `[Colonist Tracker] Event: BuildGame ...` in the console
-4. To inspect stored data: in the DevTools console on the extension's service worker, run:
-   ```js
-   chrome.storage.local.get(null, data => console.log(data));
-   ```
+3. Start a game — you should see `[Colonist Tracker] Tracking game ...`
+4. Open the stats page; the game is listed with a growing message count
 
-## Google Sheets Integration (Optional)
+For a log of every captured message, run this in the colonist.io console and reload:
 
-1. Open [Google Apps Script](https://script.google.com)
-2. Create a new project, paste the contents of `scripts/google-apps-script.js`
-3. Deploy as **Web App** (Execute as: Me, Access: Anyone)
-4. Copy the web app URL
-5. Paste it into `scripts/background.js` as the `SHEETS_WEBHOOK_URL` value
-6. Reload the extension
+```js
+localStorage.setItem("colonistTrackerDebug", "1");
+```
+
+## Tests
+
+```bash
+npm test
+```
 
 ## Project Structure
 
 ```
 manifest.json              — Chrome extension manifest (V3)
+stats.html, stats.js       — Stats page
 scripts/
-  inject.js                — Content script, injects interceptor into page
-  interceptor.js           — WebSocket monkey-patch + MessagePack decoder
-  background.js            — Service worker: storage + Sheets webhook
-  clear-current-game.js    — Run in service worker console to clear current game (fresh data)
-  dump-current-game.js     — Run in service worker console to dump in-progress game JSON
-  dump-last-game.js        — Run in service worker console to dump last completed game
-  google-apps-script.js    — Google Apps Script code (deploy separately)
+  interceptor.js           — WebSocket patch + MessagePack decoding (page world)
+  relay.js                 — Forwards captured messages to the service worker
+  background.js            — Service worker: writes messages to IndexedDB
 lib/
+  db.js                    — IndexedDB storage (games + events)
+  board.js                 — Board geometry (which hexes touch a corner)
+  summarize.js             — Raw message log -> per-game summary
+  stats.js                 — Per-game summaries -> all-time stats
   msgpack.min.js           — Bundled @msgpack/msgpack for browser use
+test/                      — Node tests (run against sample-game-dump.json)
+docs/MAP_DATA_REFERENCE.md — Notes on colonist.io's map data format
+board-viewer.html          — Standalone board renderer for the old dump format
 ```

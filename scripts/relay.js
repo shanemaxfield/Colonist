@@ -3,6 +3,9 @@
 // and forwards them to the background service worker via chrome.runtime.
 
 window.addEventListener("colonist-game-event", function (event) {
-  const data = event.detail;
-  chrome.runtime.sendMessage(data);
+  try {
+    chrome.runtime.sendMessage(event.detail).catch(function () {});
+  } catch (e) {
+    // The extension was reloaded; this page needs a refresh to reconnect.
+  }
 });

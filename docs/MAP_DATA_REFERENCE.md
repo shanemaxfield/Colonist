@@ -7,7 +7,8 @@ Labeled breakdown of `initialLayout.mapState` (and related) from a real game dum
 ## Coordinate systems
 
 - **Tile hexes** use **2D axial**: `(x, y)` only. Example: `"0": { "x": 0, "y": -2 }`.
-- **Corners** and **edges** use **3D cube**: `(x, y, z)`. For a hex grid, valid corners/edges satisfy a constraint (e.g. used for adjacency). Same `(x,y,z)` style across the board.
+- **Corners** use `(x, y, z)` where `(x, y)` is a hex and `z` picks one of its corners: `z = 0` is the top corner of that hex, `z = 1` the bottom corner. A top corner also touches hexes `(x, y-1)` and `(x+1, y-1)`; a bottom corner also touches `(x, y+1)` and `(x-1, y+1)`. Checked against a real board (24 corners touch three hexes, 12 touch two, 18 touch one). See `lib/board.js`.
+- **Edges** use `(x, y, z)` with `z` in 0-2, in the same hex-plus-slot style. Which side each `z` means is not confirmed yet.
 
 ---
 
