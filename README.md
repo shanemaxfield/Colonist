@@ -43,8 +43,6 @@ Click the extension's toolbar icon to open it. It currently shows:
 
 A game only counts as won or lost once its end screen has been reached. Games joined part-way (for example after a page reload that missed the start) only include resources from that point on, and their start shows as "Unknown" if you already had more than two buildings.
 
-Longest road detection is based on the same pattern as largest army and has not yet been checked against a recorded game where someone held it.
-
 ## Verify It Works
 
 1. Open DevTools on colonist.io (`F12`)

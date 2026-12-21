@@ -87,16 +87,33 @@ const recorded = JSON.parse(
 ).games;
 const gameNamed = (prefix) => recorded.find((game) => game.key.startsWith(prefix)).events;
 
-test("real game recorded from the first placement", () => {
-  const summary = summarizeGame(gameNamed("brick4235"));
+test("real game recorded from the first placement to the end", () => {
+  const events = gameNamed("brick4235");
+  const summary = summarizeGame(events);
 
   assert.equal(summary.recordedFromStart, true);
   assert.deepEqual(summary.start.settlements.map((s) => s.corner), [41, 53]);
   // The second settlement's hexes match the starting cards the server gave out.
   assert.deepEqual(summary.start.settlements[1].hexes.map((hex) => hex.index).sort(), [16, 17, 18]);
+  assert.equal(summary.start.numberPattern, "5-5-6-9-10-11");
+  assert.equal(summary.start.distinctResources, 4);
   assert.deepEqual(summary.resources.fromStart, { wood: 0, brick: 0, sheep: 1, wheat: 1, ore: 1 });
-  assert.deepEqual(summary.resources.fromRolls, { wood: 0, brick: 0, sheep: 1, wheat: 4, ore: 2 });
-  assert.equal(summary.result, null); // still in progress when exported
+  assert.deepEqual(summary.resources.fromRolls, { wood: 3, brick: 14, sheep: 11, wheat: 19, ore: 13 });
+  assert.deepEqual(summary.result, {
+    won: true,
+    rank: 1,
+    largestArmy: false,
+    longestRoad: true,
+    durationMs: 778914,
+    turns: 61,
+  });
+
+  // Our count agrees with the game's own end-of-game income figure.
+  const end = events.find((event) => event.msgType === 45).payload.endGameState;
+  const counted = [summary.resources.fromRolls, summary.resources.fromStart]
+    .flatMap((counts) => Object.values(counts))
+    .reduce((sum, n) => sum + n, 0);
+  assert.equal(counted, end.resourceStats[summary.me].rollingIncome);
 });
 
 test("real game joined late and played to the end", () => {
