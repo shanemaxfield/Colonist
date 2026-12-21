@@ -30,14 +30,24 @@ After updating the code, click the reload icon on the extension card and refresh
 
 ## Stats page
 
-Click the extension's toolbar icon to open it. It currently shows:
+Click the extension's toolbar icon to open it. The dashboard is a set of widgets, and each one can be clicked to drill down:
 
-- games recorded and finished games won
-- all-time resources collected, by type (dice rolls and starting settlements; trades, steals and development cards are not counted)
-- win/loss record when you held longest road, largest army, or neither at the end of the game
-- most common starting number pattern and resource pattern (from your two starting settlements)
-- how many games you started with only 4 different resources
-- a list of games, each with **Export** (raw message log as JSON) and **Delete**
+**widget → breakdown → games in one group → a single game**
+
+For example: *Different resources at the start* → *5 of 5* → the games where you started on all five resources → one of those games. Every breakdown shows games, wins, losses and win rate per group. The browser's back button and the breadcrumb trail both work.
+
+Widgets:
+
+- **Resources collected**: totals, average per game and best game per resource; click a resource to rank games by it. Counts dice rolls and starting settlements, not trades, steals or development cards.
+- **Different resources at the start**: how many of the five resources your two starting settlements touched.
+- **Resources missing at the start**: which resources they did not touch.
+- **Starting numbers** and **Starting resources**: the patterns around your two starting settlements.
+- **Award held at the end**: longest road, largest army, both or neither.
+- **Results**: won, lost, not finished.
+
+A game page shows the result, award, length, starting settlements, resources collected and players, with **Export** (raw message log as JSON) and **Delete**.
+
+To add a widget, add an entry to `DIMENSIONS` in `lib/stats.js`; the breakdown, group and dashboard views are generated from it.
 
 **Export all data** downloads every recorded game. **Import data** loads an export file back in, skipping games that are already recorded; use the pair to back up your data or move it to another browser.
 

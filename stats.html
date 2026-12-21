@@ -13,6 +13,7 @@
       --muted: #6b7280;
       --line: #e3dfd6;
       --accent: #b4532a;
+      --hover: #faf7f2;
     }
     @media (prefers-color-scheme: dark) {
       :root {
@@ -22,6 +23,7 @@
         --muted: #9aa0aa;
         --line: #33363e;
         --accent: #e08a5b;
+        --hover: #282b32;
       }
     }
     * { box-sizing: border-box; }
@@ -35,10 +37,14 @@
     main { max-width: 960px; margin: 0 auto; }
     header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
     h1 { font-size: 1.5rem; margin: 0; }
-    .buttons { display: flex; gap: 0.5rem; }
-    h2 { font-size: 1rem; margin: 0 0 0.75rem; }
+    h1 a { color: inherit; text-decoration: none; }
+    h2 { font-size: 1.35rem; margin: 0; }
+    h3 { font-size: 1rem; margin: 0 0 0.75rem; }
     p { margin: 0; }
+    a { color: var(--accent); }
     .muted { color: var(--muted); }
+    .note { font-size: 0.85rem; margin-top: 0.6rem; }
+    .buttons { display: flex; gap: 0.5rem; }
     button {
       font: inherit;
       padding: 0.4rem 0.8rem;
@@ -49,89 +55,76 @@
       cursor: pointer;
     }
     button:hover { border-color: var(--accent); }
-    button.small { padding: 0.15rem 0.5rem; font-size: 0.85rem; }
-    section, .tile {
+
+    .crumbs { margin-top: 1.25rem; font-size: 0.9rem; color: var(--muted); min-height: 1.4rem; }
+    .crumbs a { text-decoration: none; }
+    .crumbs a:hover { text-decoration: underline; }
+    .crumbs .sep { margin: 0 0.4rem; }
+    .page-head { margin-top: 0.5rem; }
+
+    .card {
       background: var(--card);
       border: 1px solid var(--line);
       border-radius: 10px;
       padding: 1rem 1.25rem;
     }
-    section { margin-top: 1rem; }
-    .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-top: 1.5rem; }
+    section.card { margin-top: 1rem; }
+    a.card { display: block; color: inherit; text-decoration: none; transition: border-color 0.12s, transform 0.12s; }
+    a.card:hover, a.card:focus-visible { border-color: var(--accent); transform: translateY(-1px); outline: none; }
+    a.card .more { display: block; margin-top: 0.6rem; font-size: 0.85rem; color: var(--accent); }
+
+    .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-top: 1rem; }
     .tile .value { font-size: 1.9rem; font-weight: 650; font-variant-numeric: tabular-nums; }
-    .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; }
-    .columns section { margin-top: 1rem; }
-    ol, ul { margin: 0; padding: 0; list-style: none; }
+    .widgets { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 1rem; margin-top: 1rem; align-items: start; }
+
+    ul { margin: 0; padding: 0; list-style: none; }
     li.row { display: flex; justify-content: space-between; gap: 1rem; padding: 0.3rem 0; border-top: 1px solid var(--line); }
     li.row:first-child { border-top: 0; }
     li.row .count { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-    .table-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
-    th, td { text-align: left; padding: 0.45rem 0.6rem 0.45rem 0; border-top: 1px solid var(--line); vertical-align: top; }
-    th { border-top: 0; color: var(--muted); font-weight: 500; white-space: nowrap; }
-    td.actions { white-space: nowrap; text-align: right; padding-right: 0; }
-    .me { font-weight: 650; }
-    li.row .label { min-width: 4.5rem; text-transform: capitalize; }
-    .bar { flex: 1; align-self: center; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+    li.row .label { min-width: 4.5rem; }
+    .cap { text-transform: capitalize; }
+    .bar { flex: 1; align-self: center; height: 8px; min-width: 3rem; border-radius: 4px; background: var(--line); overflow: hidden; }
     .bar span { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
-    .note { font-size: 0.85rem; margin-top: 0.6rem; }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+    th, td { text-align: left; padding: 0.55rem 0.8rem 0.55rem 0; border-top: 1px solid var(--line); vertical-align: middle; }
+    th { border-top: 0; color: var(--muted); font-weight: 500; white-space: nowrap; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    td.bar-cell { width: 30%; }
+    td.bar-cell .bar { display: block; }
+    tr.link { cursor: pointer; }
+    tr.link:hover td { background: var(--hover); }
+    tr.link td:first-child a { color: inherit; text-decoration: none; font-weight: 550; }
+    tr.link td:last-child::after { content: "›"; color: var(--muted); margin-left: 0.6rem; }
+    .me { font-weight: 650; }
+
+    .hexes { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    .hex { border: 1px solid var(--line); border-radius: 999px; padding: 0.15rem 0.65rem; font-size: 0.88rem; }
+    .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; }
+    .columns section.card { margin-top: 1rem; }
+
+    @media (prefers-reduced-motion: no-preference) {
+      ::view-transition-old(root) { animation: 0.14s ease-in both zoom-out; }
+      ::view-transition-new(root) { animation: 0.2s ease-out both zoom-in; }
+      @keyframes zoom-out { to { opacity: 0; transform: scale(1.02); } }
+      @keyframes zoom-in { from { opacity: 0; transform: scale(0.98); } }
+    }
   </style>
 </head>
 <body>
   <main>
     <header>
-      <h1>Colonist stats</h1>
+      <h1><a href="#/">Colonist stats</a></h1>
       <div class="buttons">
         <button type="button" id="importButton">Import data</button>
         <input type="file" id="importFile" accept=".json,application/json" hidden />
         <button type="button" id="exportAll">Export all data</button>
       </div>
     </header>
-
     <p class="muted note" id="importStatus" hidden></p>
-
-    <div class="tiles" id="tiles"></div>
-
-    <div class="columns">
-      <section>
-        <h2>Resources collected</h2>
-        <ul id="resources"></ul>
-        <p class="muted note">From dice rolls and starting settlements. Trades, steals and development cards are not counted.</p>
-      </section>
-      <section>
-        <h2>Record by award held at the end</h2>
-        <ul id="awards"></ul>
-      </section>
-    </div>
-
-    <div class="columns">
-      <section>
-        <h2>Most common starting numbers</h2>
-        <ol id="numberPatterns"></ol>
-      </section>
-      <section>
-        <h2>Most common starting resources</h2>
-        <ol id="resourcePatterns"></ol>
-      </section>
-      <section>
-        <h2>Different resources at the start</h2>
-        <ol id="distinctResources"></ol>
-      </section>
-    </div>
-
-    <section>
-      <h2>Games</h2>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr><th>Started</th><th>Room</th><th>Players</th><th>Start numbers</th><th>Start resources</th><th>Result</th><th>Messages</th><th></th></tr>
-          </thead>
-          <tbody id="games"></tbody>
-        </table>
-      </div>
-      <p class="muted" id="empty" hidden>No games recorded yet. Play a game on colonist.io with the extension enabled, then reload this page.</p>
-    </section>
-
+    <nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav>
+    <div id="view"></div>
   </main>
   <script type="module" src="stats.js"></script>
 </body>

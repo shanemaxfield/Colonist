@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 
 import { hexesAtCorner } from "../lib/board.js";
 import { summarizeGame, applyDiff, MSG_BUILD_GAME, MSG_STATE_UPDATE } from "../lib/summarize.js";
-import { aggregate } from "../lib/stats.js";
+import { breakdown, findDimension, record, resourceTotals } from "../lib/stats.js";
 
 const dump = JSON.parse(readFileSync(new URL("../sample-game-dump.json", import.meta.url)));
 const layout = dump.initialLayout;
@@ -138,42 +138,65 @@ test("ignores messages from other channels", () => {
   assert.deepEqual(summarizeGame([noise, ...events, noise]), summarizeGame(events));
 });
 
-test("aggregates results, awards and resources", () => {
-  const game = (won, longestRoad, largestArmy, wood) => ({
-    start: null,
-    resources: { fromRolls: { wood }, fromStart: { wood: 1 } },
-    result: { won, longestRoad, largestArmy },
-  });
-  const stats = aggregate([
-    game(true, true, false, 5),
-    game(false, true, true, 2),
-    game(false, false, false, 0),
-    { start: null, resources: { fromRolls: { ore: 3 }, fromStart: {} }, result: null },
-  ]);
+function fakeGame(key, { start, result, wood = 0 }) {
+  return {
+    key,
+    summary: {
+      start,
+      result,
+      resources: { fromRolls: { wood }, fromStart: { wood: start ? 1 : 0 } },
+    },
+  };
+}
+const startWith = (distinctResources, numberPattern, missing = []) => ({
+  distinctResources,
+  numberPattern,
+  resourcePattern: "pattern " + distinctResources,
+  resources: Object.fromEntries(
+    ["wood", "brick", "sheep", "wheat", "ore"].map((name) => [name, missing.includes(name) ? 0 : 1])
+  ),
+});
+const won = (extra = {}) => ({ won: true, longestRoad: false, largestArmy: false, ...extra });
+const lost = (extra = {}) => ({ won: false, longestRoad: false, largestArmy: false, ...extra });
 
-  assert.deepEqual(stats.results, { games: 3, wins: 1, losses: 2 });
-  assert.deepEqual(stats.withLongestRoad, { games: 2, wins: 1, losses: 1 });
-  assert.deepEqual(stats.withLargestArmy, { games: 1, wins: 0, losses: 1 });
-  assert.deepEqual(stats.withNeither, { games: 1, wins: 0, losses: 1 });
-  assert.equal(stats.resources.wood, 10);
-  assert.equal(stats.resources.ore, 3);
-  assert.equal(stats.resourcesTotal, 13);
+const sampleGames = [
+  fakeGame("a", { start: startWith(5, "3-4-5"), result: won({ longestRoad: true }), wood: 5 }),
+  fakeGame("b", { start: startWith(4, "3-4-5", ["wood"]), result: lost({ longestRoad: true, largestArmy: true }), wood: 2 }),
+  fakeGame("c", { start: startWith(4, "6-8", ["ore"]), result: lost() }),
+  fakeGame("d", { start: startWith(5, "6-8"), result: null }),
+  fakeGame("e", { start: null, result: won({ largestArmy: true }), wood: 3 }),
+  { key: "f", summary: null },
+];
+
+test("record counts only finished games as wins or losses", () => {
+  assert.deepEqual(record(sampleGames), { games: 6, finished: 4, wins: 2, losses: 2 });
 });
 
-test("aggregates starting patterns across games", () => {
-  const start = (numberPattern, resourcePattern, distinctResources) => ({
-    start: { numberPattern, resourcePattern, distinctResources },
-  });
-  const stats = aggregate([
-    start("3-4-5", "wood, brick", 5),
-    start("3-4-5", "wood, ore", 4),
-    start("6-8", "wood, ore", 4),
-    { start: null },
-  ]);
+test("breaks games down by resources at the start", () => {
+  const { rows, counted, excluded } = breakdown(sampleGames, findDimension("distinct"));
 
-  assert.equal(stats.games, 4);
-  assert.equal(stats.gamesWithStart, 3);
-  assert.equal(stats.fourResourceStarts, 2);
-  assert.deepEqual(stats.numberPatterns[0], { value: "3-4-5", count: 2 });
-  assert.deepEqual(stats.resourcePatterns[0], { value: "wood, ore", count: 2 });
+  assert.equal(counted, 4);
+  assert.equal(excluded, 2);
+  assert.deepEqual(rows.map((row) => row.label), ["5 of 5", "4 of 5"]);
+  assert.deepEqual(rows[0].games.map((game) => game.key), ["a", "d"]);
+  assert.deepEqual(
+    { finished: rows[1].finished, wins: rows[1].wins, losses: rows[1].losses },
+    { finished: 2, wins: 0, losses: 2 }
+  );
+});
+
+test("breaks games down by missing resource, award and result", () => {
+  const labels = (id) =>
+    breakdown(sampleGames, findDimension(id)).rows.map((row) => [row.label, row.games.length]);
+
+  assert.deepEqual(labels("missing"), [["Nothing missing", 2], ["No ore", 1], ["No wood", 1]]);
+  assert.deepEqual(labels("award"), [["Longest road", 1], ["Largest army", 1], ["Both", 1], ["Neither", 1]]);
+  assert.deepEqual(labels("result"), [["Won", 2], ["Lost", 2], ["Not finished", 1]]);
+  assert.deepEqual(labels("numbers"), [["3-4-5", 2], ["6-8", 2]]);
+});
+
+test("totals resources per type across games", () => {
+  const wood = resourceTotals(sampleGames).find((row) => row.name === "wood");
+  // rolls 5 + 2 + 0 + 0 + 3, plus one starting card in each of the four games with a start
+  assert.deepEqual(wood, { name: "wood", total: 14, perGame: 14 / 6, best: 6 });
 });

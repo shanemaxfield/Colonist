@@ -1,29 +1,104 @@
-// Stats page: reads recorded games from IndexedDB, summarizes any that are new
-// or have grown, and renders all-time stats.
+// Stats page. A small hash-routed app over the recorded games:
+//
+//   #/                         dashboard of widgets
+//   #/d/<dimension>            breakdown for one widget
+//   #/d/<dimension>/<value>    games in one group of that breakdown
+//   #/resources                resources collected, per type
+//   #/resources/<name>         games ranked by one resource
+//   #/games                    every recorded game
+//   #/game/<key>               one game
 
 import { listGames, getEvents, saveSummary, deleteGame, importGame } from "./lib/db.js";
 import { summarizeGame, SUMMARY_VERSION } from "./lib/summarize.js";
-import { aggregate } from "./lib/stats.js";
+import {
+  DIMENSIONS,
+  RESOURCE_NAMES,
+  breakdown,
+  findDimension,
+  record,
+  resourcesOf,
+  resourceTotals,
+} from "./lib/stats.js";
 
-function el(tag, text, className) {
+// ---------- Small DOM helpers ----------
+
+function h(tag, attrs, ...children) {
   const node = document.createElement(tag);
-  if (text !== undefined) node.textContent = text;
-  if (className) node.className = className;
+  for (const [name, value] of Object.entries(attrs || {})) {
+    if (value === undefined || value === null || value === false) continue;
+    if (name === "class") node.className = value;
+    else if (name.startsWith("on")) node.addEventListener(name.slice(2), value);
+    else node.setAttribute(name, value);
+  }
+  node.append(...children.filter((child) => child !== null && child !== undefined));
   return node;
+}
+
+function href(...parts) {
+  return "#/" + parts.map(encodeURIComponent).join("/");
+}
+
+function plural(count, word) {
+  return count + " " + word + (count === 1 ? "" : "s");
+}
+
+function winRate(rec) {
+  return rec.finished ? Math.round((rec.wins / rec.finished) * 100) + "%" : "–";
+}
+
+function bar(fraction) {
+  const fill = h("span");
+  fill.style.width = Math.max(0, Math.min(1, fraction)) * 100 + "%";
+  return h("span", { class: "bar" }, fill);
+}
+
+function formatDuration(ms) {
+  if (!ms) return "–";
+  const minutes = Math.round(ms / 60000);
+  return minutes < 60 ? minutes + " min" : Math.floor(minutes / 60) + " h " + (minutes % 60) + " min";
+}
+
+function resultText(summary) {
+  if (!summary || !summary.result) return "Not finished";
+  return summary.result.won ? "Won" : "Lost";
+}
+
+function awardText(result) {
+  if (result.longestRoad && result.largestArmy) return "Longest road and largest army";
+  if (result.longestRoad) return "Longest road";
+  if (result.largestArmy) return "Largest army";
+  return "None";
+}
+
+// ---------- Data ----------
+
+let games = [];
+
+async function loadGames() {
+  const list = await listGames();
+  for (const game of list) {
+    const fresh =
+      game.summary &&
+      game.summary.version === SUMMARY_VERSION &&
+      game.summaryEventCount === game.eventCount;
+    if (!fresh) {
+      game.summary = summarizeGame(await getEvents(game.key));
+      await saveSummary(game.key, game.summary, game.eventCount);
+    }
+  }
+  return list;
 }
 
 function download(filename, data) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
-  const link = el("a");
-  link.href = url;
-  link.download = filename;
+  const link = h("a", { href: url, download: filename });
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-async function exportGames(games, filename) {
+async function exportGames(list, filename) {
   const out = [];
-  for (const game of games) {
+  for (const game of list) {
     out.push({
       key: game.key,
       settingsId: game.settingsId,
@@ -35,175 +110,396 @@ async function exportGames(games, filename) {
   download(filename, { exportedAt: Date.now(), games: out });
 }
 
-async function loadGames() {
-  const games = await listGames();
-  for (const game of games) {
-    const fresh =
-      game.summary &&
-      game.summary.version === SUMMARY_VERSION &&
-      game.summaryEventCount === game.eventCount;
-    if (!fresh) {
-      game.summary = summarizeGame(await getEvents(game.key));
-      await saveSummary(game.key, game.summary, game.eventCount);
-    }
-  }
-  return games;
+// ---------- Shared pieces ----------
+
+// A table row that navigates when clicked anywhere; the first cell holds the
+// real link so it also works from the keyboard.
+function linkRow(target, firstCell, ...cells) {
+  const row = h("tr", { class: "link", onclick: () => (location.hash = target) });
+  row.append(h("td", {}, h("a", { href: target }, firstCell)), ...cells);
+  return row;
 }
 
-function renderList(id, entries, describe) {
-  const list = document.getElementById(id);
-  list.replaceChildren();
-  if (entries.length === 0) {
-    list.append(el("li", "No data yet", "muted"));
-    return;
-  }
-  for (const entry of entries.slice(0, 6)) {
-    const row = el("li", undefined, "row");
-    row.append(el("span", describe(entry.value)));
-    row.append(el("span", entry.count === 1 ? "1 game" : entry.count + " games", "count"));
-    list.append(row);
-  }
-}
+function gamesTable(list, extra) {
+  if (list.length === 0) return h("p", { class: "muted" }, "No games here yet.");
 
-function renderResources(stats) {
-  const list = document.getElementById("resources");
-  list.replaceChildren();
-  const most = Math.max(1, ...Object.values(stats.resources));
-  for (const [name, count] of Object.entries(stats.resources)) {
-    const row = el("li", undefined, "row");
-    const bar = el("span", undefined, "bar");
-    const fill = el("span");
-    fill.style.width = (count / most) * 100 + "%";
-    bar.append(fill);
-    row.append(el("span", name, "label"), bar, el("span", String(count), "count"));
-    list.append(row);
-  }
-  const total = el("li", undefined, "row");
-  total.append(el("span", "Total"), el("span", String(stats.resourcesTotal), "count"));
-  list.append(total);
-}
+  const head = h("tr", {}, h("th", {}, "Started"), h("th", {}, "Opponents"));
+  if (extra) head.append(h("th", { class: "num" }, extra.title));
+  head.append(h("th", {}, "Start numbers"), h("th", {}, "Start resources"), h("th", {}, "Result"));
 
-function renderAwards(stats) {
-  const rows = [
-    ["Longest road", stats.withLongestRoad],
-    ["Largest army", stats.withLargestArmy],
-    ["Neither", stats.withNeither],
-  ];
-  const list = document.getElementById("awards");
-  list.replaceChildren();
-  for (const [label, record] of rows) {
-    const row = el("li", undefined, "row");
-    const text = record.games === 0 ? "No games" : record.wins + " won, " + record.losses + " lost";
-    row.append(el("span", label), el("span", text, "count"));
-    list.append(row);
-  }
-}
-
-function renderTiles(stats) {
-  const tiles = [
-    ["Games recorded", stats.games],
-    ["Finished games won", stats.results.wins + " of " + stats.results.games],
-    ["Starts with only 4 resources", stats.fourResourceStarts],
-  ];
-  const container = document.getElementById("tiles");
-  container.replaceChildren();
-  for (const [label, value] of tiles) {
-    const tile = el("div", undefined, "tile");
-    tile.append(el("div", String(value), "value"), el("div", label, "muted"));
-    container.append(tile);
-  }
-}
-
-function renderGames(games) {
-  const body = document.getElementById("games");
-  body.replaceChildren();
-  document.getElementById("empty").hidden = games.length > 0;
-
-  for (const game of games) {
+  const body = h("tbody");
+  for (const game of list) {
     const summary = game.summary;
-    const row = el("tr");
-    row.append(el("td", new Date(game.startedAt).toLocaleString()));
-    row.append(el("td", game.settingsId || "-"));
-
-    const players = el("td");
-    const list = (summary && summary.players) || [];
-    list.forEach((player, index) => {
-      if (index > 0) players.append(", ");
-      players.append(el("span", player.username, player.color === summary.me ? "me" : ""));
-    });
-    if (list.length === 0) players.textContent = "-";
-    row.append(players);
-
+    const opponents = summary
+      ? summary.players.filter((p) => p.color !== summary.me).map((p) => p.username).join(", ")
+      : "–";
     const start = summary && summary.start;
-    row.append(el("td", start ? start.numberPattern : "Unknown"));
-    row.append(el("td", start ? start.resourcePattern : "Unknown"));
-    const result = summary && summary.result;
-    row.append(el("td", result ? (result.won ? "Won" : "Lost") : "Not finished"));
-    row.append(el("td", String(game.eventCount)));
-
-    const actions = el("td", undefined, "actions");
-    const exportButton = el("button", "Export", "small");
-    exportButton.addEventListener("click", () =>
-      exportGames([game], "colonist-game-" + game.key + ".json")
+    const cells = [h("td", {}, opponents || "–")];
+    if (extra) cells.push(h("td", { class: "num" }, String(extra.value(game))));
+    cells.push(
+      h("td", {}, start ? start.numberPattern : "Unknown"),
+      h("td", {}, start ? start.resourcePattern : "Unknown"),
+      h("td", {}, resultText(summary))
     );
-    const deleteButton = el("button", "Delete", "small");
-    deleteButton.addEventListener("click", async () => {
-      if (!confirm("Delete this game and everything recorded for it?")) return;
-      await deleteGame(game.key);
-      const importFile = document.getElementById("importFile");
-document.getElementById("importButton").addEventListener("click", () => importFile.click());
-importFile.addEventListener("change", async () => {
-  const file = importFile.files[0];
-  importFile.value = "";
-  if (!file) return;
-
-  const status = document.getElementById("importStatus");
-  status.hidden = false;
-  try {
-    const data = JSON.parse(await file.text());
-    if (!data || !Array.isArray(data.games)) throw new Error("not a tracker export");
-    let added = 0;
-    let skipped = 0;
-    for (const game of data.games) {
-      if (!game || !game.key || !Array.isArray(game.events)) throw new Error("not a tracker export");
-      if (await importGame(game)) added += 1;
-      else skipped += 1;
-    }
-    status.textContent =
-      "Imported " + added + (added === 1 ? " game" : " games") +
-      (skipped ? "; skipped " + skipped + " already recorded." : ".");
-    await refresh();
-  } catch (error) {
-    status.textContent = "Could not import that file: " + error.message + ".";
+    body.append(linkRow(href("game", game.key), new Date(game.startedAt).toLocaleString(), ...cells));
   }
+  return h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, head), body));
+}
+
+function pageHead(title, description) {
+  return h(
+    "div",
+    { class: "page-head" },
+    h("h2", {}, title),
+    description ? h("p", { class: "muted" }, description) : null
+  );
+}
+
+function recordLine(list) {
+  const rec = record(list);
+  if (rec.finished === 0) return plural(rec.games, "game") + ", none finished yet";
+  return (
+    plural(rec.games, "game") + " · " + rec.wins + " won, " + rec.losses + " lost · " +
+    winRate(rec) + " win rate"
+  );
+}
+
+// ---------- Views ----------
+// Each view returns { crumbs: [[label, href]...], content: Node }.
+
+function dashboardView() {
+  const overall = record(games);
+  const distinct = breakdown(games, findDimension("distinct"));
+  const fourStarts = distinct.rows.find((row) => row.value === "4");
+
+  const tile = (target, value, label) =>
+    h("a", { class: "card tile", href: target }, h("div", { class: "value" }, value), h("div", { class: "muted" }, label));
+
+  const tiles = h(
+    "div",
+    { class: "tiles" },
+    tile(href("games"), String(games.length), "Games recorded"),
+    tile(href("d", "result"), overall.wins + " of " + overall.finished, "Finished games won"),
+    tile(href("d", "distinct", "4"), String(fourStarts ? fourStarts.games.length : 0), "Starts with only 4 resources")
+  );
+
+  const widgets = h("div", { class: "widgets" });
+
+  // Resources collected
+  const totals = resourceTotals(games);
+  const most = Math.max(1, ...totals.map((row) => row.total));
+  const resourceList = h("ul");
+  for (const row of totals) {
+    resourceList.append(
+      h("li", { class: "row" }, h("span", { class: "label cap" }, row.name), bar(row.total / most), h("span", { class: "count" }, String(row.total)))
+    );
+  }
+  widgets.append(
+    h("a", { class: "card", href: href("resources") }, h("h3", {}, "Resources collected"), resourceList, h("span", { class: "more" }, "View breakdown"))
+  );
+
+  // One widget per dimension
+  for (const dimension of DIMENSIONS) {
+    const { rows } = breakdown(games, dimension);
+    const list = h("ul");
+    if (rows.length === 0) list.append(h("li", { class: "muted" }, "No data yet"));
+    for (const row of rows.slice(0, 4)) {
+      list.append(
+        h("li", { class: "row" }, h("span", {}, row.label), h("span", { class: "count" }, plural(row.games.length, "game")))
+      );
+    }
+    const more = rows.length > 4 ? "View all " + rows.length : "View breakdown";
+    widgets.append(
+      h("a", { class: "card", href: href("d", dimension.id) }, h("h3", {}, dimension.title), list, h("span", { class: "more" }, more))
+    );
+  }
+
+  const recent = h(
+    "section",
+    { class: "card" },
+    h("h3", {}, "Recent games"),
+    games.length
+      ? gamesTable(games.slice(0, 5))
+      : h("p", { class: "muted" }, "No games recorded yet. Play a game on colonist.io with the extension enabled, then reload this page."),
+    games.length > 5 ? h("p", { class: "note" }, h("a", { href: href("games") }, "All " + games.length + " games")) : null
+  );
+
+  return { crumbs: [], content: h("div", {}, tiles, widgets, recent) };
+}
+
+function dimensionView(dimension) {
+  const { rows, counted, excluded } = breakdown(games, dimension);
+  const most = Math.max(1, ...rows.map((row) => row.games.length));
+
+  const body = h("tbody");
+  for (const row of rows) {
+    body.append(
+      linkRow(
+        href("d", dimension.id, row.value),
+        row.label,
+        h("td", { class: "bar-cell" }, bar(row.games.length / most)),
+        h("td", { class: "num" }, String(row.games.length)),
+        h("td", { class: "num" }, String(row.wins)),
+        h("td", { class: "num" }, String(row.losses)),
+        h("td", { class: "num" }, winRate(row))
+      )
+    );
+  }
+  const table = h(
+    "div",
+    { class: "table-wrap" },
+    h(
+      "table",
+      {},
+      h("thead", {}, h("tr", {}, h("th", {}, ""), h("th", {}, ""), h("th", { class: "num" }, "Games"), h("th", { class: "num" }, "Won"), h("th", { class: "num" }, "Lost"), h("th", { class: "num" }, "Win rate"))),
+      body
+    )
+  );
+
+  let note = plural(counted, "game") + " counted.";
+  if (excluded) note += " " + plural(excluded, "game") + " left out (" + dimension.excluded + ").";
+  note += " Win rate covers finished games only.";
+
+  return {
+    crumbs: [[dimension.title, null]],
+    content: h(
+      "div",
+      {},
+      pageHead(dimension.title, dimension.description),
+      h("section", { class: "card" }, rows.length ? table : h("p", { class: "muted" }, "No data yet."), h("p", { class: "muted note" }, note))
+    ),
+  };
+}
+
+function groupView(dimension, value) {
+  const row = breakdown(games, dimension).rows.find((candidate) => candidate.value === value);
+  const label = row ? row.label : dimension.label(value) || value;
+  const list = row ? row.games : [];
+  return {
+    crumbs: [[dimension.title, href("d", dimension.id)], [label, null]],
+    content: h(
+      "div",
+      {},
+      pageHead(dimension.title + ": " + label, recordLine(list)),
+      h("section", { class: "card" }, gamesTable(list))
+    ),
+  };
+}
+
+function resourcesView() {
+  const totals = resourceTotals(games);
+  const most = Math.max(1, ...totals.map((row) => row.total));
+  const body = h("tbody");
+  for (const row of totals) {
+    body.append(
+      linkRow(
+        href("resources", row.name),
+        h("span", { class: "cap" }, row.name),
+        h("td", { class: "bar-cell" }, bar(row.total / most)),
+        h("td", { class: "num" }, String(row.total)),
+        h("td", { class: "num" }, row.perGame.toFixed(1)),
+        h("td", { class: "num" }, String(row.best))
+      )
+    );
+  }
+  const sum = totals.reduce((total, row) => total + row.total, 0);
+  return {
+    crumbs: [["Resources collected", null]],
+    content: h(
+      "div",
+      {},
+      pageHead("Resources collected", sum + " cards across " + plural(games.length, "game") + "."),
+      h(
+        "section",
+        { class: "card" },
+        h(
+          "div",
+          { class: "table-wrap" },
+          h(
+            "table",
+            {},
+            h("thead", {}, h("tr", {}, h("th", {}, ""), h("th", {}, ""), h("th", { class: "num" }, "Total"), h("th", { class: "num" }, "Per game"), h("th", { class: "num" }, "Best game"))),
+            body
+          )
+        ),
+        h("p", { class: "muted note" }, "From dice rolls and starting settlements. Trades, steals and development cards are not counted. Games joined part-way only count from that point.")
+      )
+    ),
+  };
+}
+
+function resourceView(name) {
+  const ranked = games
+    .slice()
+    .sort((a, b) => resourcesOf(b.summary)[name] - resourcesOf(a.summary)[name]);
+  const title = name[0].toUpperCase() + name.slice(1);
+  return {
+    crumbs: [["Resources collected", href("resources")], [title, null]],
+    content: h(
+      "div",
+      {},
+      pageHead(title + " collected", "Games ranked by " + name + " collected."),
+      h("section", { class: "card" }, gamesTable(ranked, { title, value: (game) => resourcesOf(game.summary)[name] }))
+    ),
+  };
+}
+
+function allGamesView() {
+  return {
+    crumbs: [["All games", null]],
+    content: h("div", {}, pageHead("All games", recordLine(games)), h("section", { class: "card" }, gamesTable(games))),
+  };
+}
+
+function gameView(game) {
+  const summary = game.summary;
+  const title = "Game " + (game.settingsId || game.key);
+  const started = new Date(game.startedAt).toLocaleString();
+
+  const actions = h(
+    "div",
+    { class: "buttons" },
+    h("button", { type: "button", onclick: () => exportGames([game], "colonist-game-" + game.key + ".json") }, "Export"),
+    h("button", {
+      type: "button",
+      onclick: async () => {
+        if (!confirm("Delete this game and everything recorded for it?")) return;
+        await deleteGame(game.key);
+        games = await loadGames();
+        location.hash = href("games");
+      },
+    }, "Delete")
+  );
+  const footer = h("section", { class: "card" }, h("p", { class: "muted", style: "margin-bottom:0.75rem" }, plural(game.eventCount, "message") + " recorded."), actions);
+
+  if (!summary) {
+    return {
+      crumbs: [["All games", href("games")], [title, null]],
+      content: h("div", {}, pageHead(title, started), h("section", { class: "card" }, h("p", { class: "muted" }, "This recording has no full snapshot of the game, so it cannot be summarized.")), footer),
+    };
+  }
+
+  const result = summary.result;
+  const tile = (value, label) =>
+    h("div", { class: "card tile" }, h("div", { class: "value" }, value), h("div", { class: "muted" }, label));
+  const tiles = h(
+    "div",
+    { class: "tiles" },
+    tile(resultText(summary), result && result.rank ? "Finished in place " + result.rank : "Result"),
+    tile(result ? awardText(result) : "–", "Award held at the end"),
+    tile(result ? formatDuration(result.durationMs) : "–", result && result.turns ? result.turns + " turns" : "Length")
+  );
+  for (const node of tiles.querySelectorAll(".value")) node.style.fontSize = "1.3rem";
+
+  // Starting settlements
+  const startCard = h("section", { class: "card" }, h("h3", {}, "Starting settlements"));
+  if (summary.start) {
+    summary.start.settlements.forEach((settlement, index) => {
+      const hexes = h("div", { class: "hexes" });
+      for (const hex of settlement.hexes) {
+        hexes.append(h("span", { class: "hex cap" }, hex.resource + (hex.number ? " " + hex.number : "")));
+      }
+      startCard.append(h("p", { class: "muted", style: index ? "margin-top:0.75rem" : "" }, index === 0 ? "First" : "Second"), hexes);
+    });
+    startCard.append(h("p", { class: "muted note" }, summary.start.distinctResources + " of 5 resources · numbers " + summary.start.numberPattern));
+  } else {
+    startCard.append(h("p", { class: "muted" }, "Not recorded: tracking began after the opening placements."));
+  }
+
+  // Resources this game
+  const counts = resourcesOf(summary);
+  const most = Math.max(1, ...Object.values(counts));
+  const list = h("ul");
+  let total = 0;
+  for (const name of RESOURCE_NAMES) {
+    total += counts[name];
+    list.append(h("li", { class: "row" }, h("span", { class: "label cap" }, name), bar(counts[name] / most), h("span", { class: "count" }, String(counts[name]))));
+  }
+  list.append(h("li", { class: "row" }, h("span", {}, "Total"), h("span", { class: "count" }, String(total))));
+  const resourceCard = h("section", { class: "card" }, h("h3", {}, "Resources collected"), list);
+  if (!summary.recordedFromStart) {
+    resourceCard.append(h("p", { class: "muted note" }, "Tracking began part-way through, so earlier cards are not counted."));
+  }
+
+  const players = h("ul");
+  for (const player of summary.players) {
+    const isMe = player.color === summary.me;
+    players.append(
+      h("li", { class: "row" }, h("span", { class: isMe ? "me" : "" }, player.username + (isMe ? " (you)" : "")), h("span", { class: "count" }, player.isBot ? "Bot" : "Player"))
+    );
+  }
+
+  return {
+    crumbs: [["All games", href("games")], [title, null]],
+    content: h(
+      "div",
+      {},
+      pageHead(title, started),
+      tiles,
+      h("div", { class: "columns" }, startCard, resourceCard),
+      h("section", { class: "card" }, h("h3", {}, "Players"), players),
+      footer
+    ),
+  };
+}
+
+function notFoundView() {
+  return {
+    crumbs: [["Not found", null]],
+    content: h("div", {}, pageHead("Nothing here", "That page or game does not exist."), h("p", { class: "note" }, h("a", { href: "#/" }, "Back to the dashboard"))),
+  };
+}
+
+// ---------- Router ----------
+
+function resolve() {
+  const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
+  if (parts.length === 0) return dashboardView();
+
+  if (parts[0] === "d" && parts.length <= 3) {
+    const dimension = findDimension(parts[1]);
+    if (!dimension) return notFoundView();
+    return parts.length === 3 ? groupView(dimension, parts[2]) : dimensionView(dimension);
+  }
+  if (parts[0] === "resources" && parts.length === 1) return resourcesView();
+  if (parts[0] === "resources" && RESOURCE_NAMES.includes(parts[1])) return resourceView(parts[1]);
+  if (parts[0] === "games" && parts.length === 1) return allGamesView();
+  if (parts[0] === "game") {
+    const game = games.find((candidate) => candidate.key === parts[1]);
+    return game ? gameView(game) : notFoundView();
+  }
+  return notFoundView();
+}
+
+function draw() {
+  const { crumbs, content } = resolve();
+
+  const trail = document.getElementById("crumbs");
+  trail.replaceChildren();
+  if (crumbs.length) {
+    trail.append(h("a", { href: "#/" }, "Dashboard"));
+    for (const [label, target] of crumbs) {
+      trail.append(h("span", { class: "sep" }, "›"), target ? h("a", { href: target }, label) : h("span", {}, label));
+    }
+  }
+  document.getElementById("view").replaceChildren(content);
+  window.scrollTo(0, 0);
+}
+
+function render() {
+  if (document.startViewTransition) document.startViewTransition(draw);
+  else draw();
+}
+
+window.addEventListener("hashchange", () => {
+  document.getElementById("importStatus").hidden = true;
+  render();
 });
 
-refresh();
-    });
-    actions.append(exportButton, " ", deleteButton);
-    row.append(actions);
-    body.append(row);
-  }
-}
-
-let currentGames = [];
-
-async function refresh() {
-  currentGames = await loadGames();
-  const stats = aggregate(currentGames.map((game) => game.summary).filter(Boolean));
-  stats.games = currentGames.length;
-
-  renderTiles(stats);
-  renderResources(stats);
-  renderAwards(stats);
-  renderList("numberPatterns", stats.numberPatterns, (value) => value);
-  renderList("resourcePatterns", stats.resourcePatterns, (value) => value);
-  renderList("distinctResources", stats.distinctResources, (value) => value + " of 5");
-  renderGames(currentGames);
-}
+// ---------- Import / export ----------
 
 document.getElementById("exportAll").addEventListener("click", () =>
-  exportGames(currentGames, "colonist-tracker-export.json")
+  exportGames(games, "colonist-tracker-export.json")
 );
 
 const importFile = document.getElementById("importFile");
@@ -228,10 +524,14 @@ importFile.addEventListener("change", async () => {
     status.textContent =
       "Imported " + added + (added === 1 ? " game" : " games") +
       (skipped ? "; skipped " + skipped + " already recorded." : ".");
-    await refresh();
+    games = await loadGames();
+    draw();
   } catch (error) {
     status.textContent = "Could not import that file: " + error.message + ".";
   }
 });
 
-refresh();
+// ---------- Start ----------
+
+games = await loadGames();
+draw();
