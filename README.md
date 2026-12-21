@@ -9,14 +9,14 @@ Records your games on [colonist.io](https://colonist.io) and shows personal stat
 3. **background.js** writes every message to IndexedDB, in order, with no cap on game length.
 4. **stats.html** turns each game's message log into a summary and shows all-time stats.
 
-Game messages arrive as `{ id: "130", data: { type, payload } }`. Two types are understood so far:
+Game messages arrive on channel `130` as `{ id: "130", data: { type, payload } }`. Every message on that channel is stored; these types are used so far:
 
 | Type | Meaning |
 |---|---|
 | `4` | Full snapshot: board layout, players, settings |
 | `91` | State update: a partial `diff` of the game state |
-
-Other message types are stored too (up to 300 per type per game) so they can be decoded later.
+| `28` | Resources handed out: `[{ owner, tileIndex, distributionType, card }]` (`distributionType` 0 = starting settlement, 1 = dice roll) |
+| `45` | Game over: `endGameState` with each player's rank, win flag and victory points |
 
 ## Installation (Developer Mode)
 
@@ -32,14 +32,18 @@ After updating the code, click the reload icon on the extension card and refresh
 
 Click the extension's toolbar icon to open it. It currently shows:
 
-- games recorded
+- games recorded and finished games won
+- all-time resources collected, by type (dice rolls and starting settlements; trades, steals and development cards are not counted)
+- win/loss record when you held longest road, largest army, or neither at the end of the game
 - most common starting number pattern and resource pattern (from your two starting settlements)
 - how many games you started with only 4 different resources
 - a list of games, each with **Export** (raw message log as JSON) and **Delete**
 
 **Export all data** downloads every recorded game.
 
-Not built yet: all-time resource collection, longest road / largest army, and win/loss. These need the remaining message types decoded from a full recorded game.
+A game only counts as won or lost once its end screen has been reached. Games joined part-way (for example after a page reload that missed the start) only include resources from that point on, and their start shows as "Unknown" if you already had more than two buildings.
+
+Longest road detection is based on the same pattern as largest army and has not yet been checked against a recorded game where someone held it.
 
 ## Verify It Works
 
@@ -75,7 +79,7 @@ lib/
   summarize.js             — Raw message log -> per-game summary
   stats.js                 — Per-game summaries -> all-time stats
   msgpack.min.js           — Bundled @msgpack/msgpack for browser use
-test/                      — Node tests (run against sample-game-dump.json)
+test/                      — Node tests (run against recorded games in test/fixtures)
 docs/MAP_DATA_REFERENCE.md — Notes on colonist.io's map data format
 board-viewer.html          — Standalone board renderer for the old dump format
 ```

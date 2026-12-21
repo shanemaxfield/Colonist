@@ -22,15 +22,15 @@ Labeled breakdown of `initialLayout.mapState` (and related) from a real game dum
 | `type`        | Terrain type (number). See **Terrain type enum** below. |
 | `diceNumber`  | Dice number 2–12 on the tile. Use `0` for desert (no number). |
 
-### Terrain type enum (inferred)
+### Terrain type enum
 
 | type | Terrain  | Notes        |
 |------|----------|-------------|
 | 0    | Desert   | `diceNumber` is 0. |
 | 1    | Wood     | Lumber.     |
 | 2    | Brick    |             |
-| 3    | Wheat    |             |
-| 4    | Sheep    | Wool.       |
+| 3    | Sheep    | Wool.       |
+| 4    | Wheat    | Grain.      |
 | 5    | Ore      |             |
 
 From your dump: tile `"11"` has `type: 5`, `diceNumber: 8` (ore, 8); tile `"1"` has `type: 0`, `diceNumber: 0` (desert).

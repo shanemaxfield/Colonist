@@ -29,7 +29,7 @@ async function exportGames(games, filename) {
       settingsId: game.settingsId,
       startedAt: game.startedAt,
       lastEventAt: game.lastEventAt,
-      events: await getEvents(game.key),
+      events: (await getEvents(game.key)).filter((event) => event.channel === "130"),
     });
   }
   download(filename, { exportedAt: Date.now(), games: out });
@@ -65,10 +65,44 @@ function renderList(id, entries, describe) {
   }
 }
 
+function renderResources(stats) {
+  const list = document.getElementById("resources");
+  list.replaceChildren();
+  const most = Math.max(1, ...Object.values(stats.resources));
+  for (const [name, count] of Object.entries(stats.resources)) {
+    const row = el("li", undefined, "row");
+    const bar = el("span", undefined, "bar");
+    const fill = el("span");
+    fill.style.width = (count / most) * 100 + "%";
+    bar.append(fill);
+    row.append(el("span", name, "label"), bar, el("span", String(count), "count"));
+    list.append(row);
+  }
+  const total = el("li", undefined, "row");
+  total.append(el("span", "Total"), el("span", String(stats.resourcesTotal), "count"));
+  list.append(total);
+}
+
+function renderAwards(stats) {
+  const rows = [
+    ["Longest road", stats.withLongestRoad],
+    ["Largest army", stats.withLargestArmy],
+    ["Neither", stats.withNeither],
+  ];
+  const list = document.getElementById("awards");
+  list.replaceChildren();
+  for (const [label, record] of rows) {
+    const row = el("li", undefined, "row");
+    const text = record.games === 0 ? "No games" : record.wins + " won, " + record.losses + " lost";
+    row.append(el("span", label), el("span", text, "count"));
+    list.append(row);
+  }
+}
+
 function renderTiles(stats) {
   const tiles = [
     ["Games recorded", stats.games],
-    ["Games with a known start", stats.gamesWithStart],
+    ["Finished games won", stats.results.wins + " of " + stats.results.games],
     ["Starts with only 4 resources", stats.fourResourceStarts],
   ];
   const container = document.getElementById("tiles");
@@ -103,6 +137,8 @@ function renderGames(games) {
     const start = summary && summary.start;
     row.append(el("td", start ? start.numberPattern : "Unknown"));
     row.append(el("td", start ? start.resourcePattern : "Unknown"));
+    const result = summary && summary.result;
+    row.append(el("td", result ? (result.won ? "Won" : "Lost") : "Not finished"));
     row.append(el("td", String(game.eventCount)));
 
     const actions = el("td", undefined, "actions");
@@ -130,6 +166,8 @@ async function refresh() {
   stats.games = currentGames.length;
 
   renderTiles(stats);
+  renderResources(stats);
+  renderAwards(stats);
   renderList("numberPatterns", stats.numberPatterns, (value) => value);
   renderList("resourcePatterns", stats.resourcePatterns, (value) => value);
   renderList("distinctResources", stats.distinctResources, (value) => value + " of 5");

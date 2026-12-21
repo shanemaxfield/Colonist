@@ -38,7 +38,7 @@ test("summarizes a game joined after setup", () => {
   assert.equal(summary.players.length, 4);
   assert.equal(summary.lastEventAt, 2000);
   assert.deepEqual(summary.start.numbers, [3, 4, 5, 6, 8, 9]);
-  assert.deepEqual(summary.start.resources, { wood: 1, brick: 1, wheat: 1, sheep: 1, ore: 2 });
+  assert.deepEqual(summary.start.resources, { wood: 1, brick: 1, sheep: 1, wheat: 1, ore: 2 });
   assert.equal(summary.start.distinctResources, 5);
   assert.equal(summary.start.numberPattern, "3-4-5-6-8-9");
   assert.deepEqual(summary.messageTypes, { 4: 1, 91: 1 });
@@ -59,15 +59,15 @@ test("takes the first two placements as the start in a game watched from the beg
   const summary = summarizeGame([
     { t: 1, msgType: MSG_BUILD_GAME, payload: empty },
     place(2, 2, 2),
-    place(3, 18, 5), // sheep 4, sheep 8, wheat 3
-    place(4, 14, 5), // ore 9, sheep 4, wheat 6
+    place(3, 18, 5), // wheat 4, wheat 8, sheep 3
+    place(4, 14, 5), // ore 9, wheat 4, sheep 6
     place(5, 33, 5), // a later settlement, not part of the start
   ]);
 
   assert.deepEqual(summary.start.settlements.map((s) => s.corner), [18, 14]);
   assert.deepEqual(summary.start.numbers, [3, 4, 4, 6, 8, 9]);
   assert.equal(summary.start.distinctResources, 3);
-  assert.equal(summary.start.resourcePattern, "wheat x2, sheep x3, ore");
+  assert.equal(summary.start.resourcePattern, "sheep x2, wheat x3, ore");
 });
 
 test("does not guess the start when joining with more than two buildings", () => {
@@ -80,6 +80,67 @@ test("does not guess the start when joining with more than two buildings", () =>
 
 test("returns null without a snapshot", () => {
   assert.equal(summarizeGame([{ t: 1, msgType: MSG_STATE_UPDATE, payload: { diff: {} } }]), null);
+});
+
+const recorded = JSON.parse(
+  readFileSync(new URL("./fixtures/recorded-games.json", import.meta.url))
+).games;
+const gameNamed = (prefix) => recorded.find((game) => game.key.startsWith(prefix)).events;
+
+test("real game recorded from the first placement", () => {
+  const summary = summarizeGame(gameNamed("brick4235"));
+
+  assert.equal(summary.recordedFromStart, true);
+  assert.deepEqual(summary.start.settlements.map((s) => s.corner), [41, 53]);
+  // The second settlement's hexes match the starting cards the server gave out.
+  assert.deepEqual(summary.start.settlements[1].hexes.map((hex) => hex.index).sort(), [16, 17, 18]);
+  assert.deepEqual(summary.resources.fromStart, { wood: 0, brick: 0, sheep: 1, wheat: 1, ore: 1 });
+  assert.deepEqual(summary.resources.fromRolls, { wood: 0, brick: 0, sheep: 1, wheat: 4, ore: 2 });
+  assert.equal(summary.result, null); // still in progress when exported
+});
+
+test("real game joined late and played to the end", () => {
+  const summary = summarizeGame(gameNamed("ore8849"));
+
+  assert.equal(summary.recordedFromStart, false);
+  assert.equal(summary.start, null);
+  assert.deepEqual(summary.resources.fromRolls, { wood: 4, brick: 0, sheep: 6, wheat: 3, ore: 4 });
+  assert.deepEqual(summary.result, {
+    won: true,
+    rank: 1,
+    largestArmy: true,
+    longestRoad: false,
+    durationMs: 837765,
+    turns: 45,
+  });
+});
+
+test("ignores messages from other channels", () => {
+  const events = gameNamed("brick4235");
+  const noise = { t: 1, channel: "136", msgType: null, payload: { timestamp: 1 } };
+  assert.deepEqual(summarizeGame([noise, ...events, noise]), summarizeGame(events));
+});
+
+test("aggregates results, awards and resources", () => {
+  const game = (won, longestRoad, largestArmy, wood) => ({
+    start: null,
+    resources: { fromRolls: { wood }, fromStart: { wood: 1 } },
+    result: { won, longestRoad, largestArmy },
+  });
+  const stats = aggregate([
+    game(true, true, false, 5),
+    game(false, true, true, 2),
+    game(false, false, false, 0),
+    { start: null, resources: { fromRolls: { ore: 3 }, fromStart: {} }, result: null },
+  ]);
+
+  assert.deepEqual(stats.results, { games: 3, wins: 1, losses: 2 });
+  assert.deepEqual(stats.withLongestRoad, { games: 2, wins: 1, losses: 1 });
+  assert.deepEqual(stats.withLargestArmy, { games: 1, wins: 0, losses: 1 });
+  assert.deepEqual(stats.withNeither, { games: 1, wins: 0, losses: 1 });
+  assert.equal(stats.resources.wood, 10);
+  assert.equal(stats.resources.ore, 3);
+  assert.equal(stats.resourcesTotal, 13);
 });
 
 test("aggregates starting patterns across games", () => {

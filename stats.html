@@ -70,6 +70,10 @@
     th { border-top: 0; color: var(--muted); font-weight: 500; white-space: nowrap; }
     td.actions { white-space: nowrap; text-align: right; padding-right: 0; }
     .me { font-weight: 650; }
+    li.row .label { min-width: 4.5rem; text-transform: capitalize; }
+    .bar { flex: 1; align-self: center; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+    .bar span { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+    .note { font-size: 0.85rem; margin-top: 0.6rem; }
   </style>
 </head>
 <body>
@@ -80,6 +84,18 @@
     </header>
 
     <div class="tiles" id="tiles"></div>
+
+    <div class="columns">
+      <section>
+        <h2>Resources collected</h2>
+        <ul id="resources"></ul>
+        <p class="muted note">From dice rolls and starting settlements. Trades, steals and development cards are not counted.</p>
+      </section>
+      <section>
+        <h2>Record by award held at the end</h2>
+        <ul id="awards"></ul>
+      </section>
+    </div>
 
     <div class="columns">
       <section>
@@ -101,7 +117,7 @@
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>Started</th><th>Room</th><th>Players</th><th>Start numbers</th><th>Start resources</th><th>Messages</th><th></th></tr>
+            <tr><th>Started</th><th>Room</th><th>Players</th><th>Start numbers</th><th>Start resources</th><th>Result</th><th>Messages</th><th></th></tr>
           </thead>
           <tbody id="games"></tbody>
         </table>
@@ -109,10 +125,6 @@
       <p class="muted" id="empty" hidden>No games recorded yet. Play a game on colonist.io with the extension enabled, then reload this page.</p>
     </section>
 
-    <section>
-      <h2>Coming next</h2>
-      <p class="muted">Resource collection, longest road and largest army, and win/loss are not shown yet. Every message of each game is already being saved, so these will cover games you play from now on.</p>
-    </section>
   </main>
   <script type="module" src="stats.js"></script>
 </body>

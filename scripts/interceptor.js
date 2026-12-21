@@ -9,11 +9,6 @@
   // Game messages arrive as { id: "130", data: { type, payload } }.
   const GAME_CHANNEL = "130";
   const MSG_BUILD_GAME = 4; // full snapshot of the game
-  const MSG_STATE_UPDATE = 91; // incremental diff
-
-  // Message types we do not understand yet are still stored, so they can be
-  // decoded later, but only this many per type per game.
-  const UNKNOWN_TYPE_LIMIT = 300;
 
   // ---------- Logging helper ----------
   // Verbose logs are off by default. Turn them on from the colonist.io console:
@@ -46,7 +41,7 @@
   }
 
   // ---------- Current game ----------
-  let currentGame = null; // { key, settingsId, unknownCounts }
+  let currentGame = null; // { key, settingsId }
 
   function hashString(text) {
     let hash = 5381;
@@ -75,32 +70,25 @@
     if (!decoded || typeof decoded !== "object" || Array.isArray(decoded)) return;
     if (decoded.id === undefined || !decoded.data || typeof decoded.data !== "object") return;
 
+    // Other channels carry heartbeats, account details and notifications.
     const channel = String(decoded.id);
+    if (channel !== GAME_CHANNEL) return;
     const wrapped = decoded.data.type !== undefined && decoded.data.payload !== undefined;
     const msgType = wrapped ? Number(decoded.data.type) : null;
     const payload = wrapped ? decoded.data.payload : decoded.data;
 
-    if (channel === GAME_CHANNEL && msgType === MSG_BUILD_GAME && payload && typeof payload === "object") {
+    if (msgType === MSG_BUILD_GAME && payload && typeof payload === "object") {
       const key = gameKeyFor(payload);
       if (!currentGame || currentGame.key !== key) {
         currentGame = {
           key: key,
           settingsId: (payload.gameSettings && payload.gameSettings.id) || null,
-          unknownCounts: {},
         };
       }
       console.log(PREFIX, "Tracking game", key);
     }
 
     if (!currentGame) return; // nothing to attach this message to yet
-
-    const known = channel === GAME_CHANNEL && (msgType === MSG_BUILD_GAME || msgType === MSG_STATE_UPDATE);
-    if (!known) {
-      const label = channel + ":" + msgType;
-      const seen = (currentGame.unknownCounts[label] || 0) + 1;
-      currentGame.unknownCounts[label] = seen;
-      if (seen > UNKNOWN_TYPE_LIMIT) return;
-    }
 
     log("Message", channel, msgType, payload);
     window.dispatchEvent(
