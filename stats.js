@@ -487,8 +487,11 @@ function draw() {
 }
 
 function render() {
-  if (document.startViewTransition) document.startViewTransition(draw);
-  else draw();
+  if (!document.startViewTransition) return draw();
+  // A second navigation can interrupt the animation; the page still updates.
+  const transition = document.startViewTransition(draw);
+  transition.ready.catch(() => {});
+  transition.finished.catch(() => {});
 }
 
 window.addEventListener("hashchange", () => {
