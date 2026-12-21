@@ -39,7 +39,7 @@ Click the extension's toolbar icon to open it. It currently shows:
 - how many games you started with only 4 different resources
 - a list of games, each with **Export** (raw message log as JSON) and **Delete**
 
-**Export all data** downloads every recorded game.
+**Export all data** downloads every recorded game. **Import data** loads an export file back in, skipping games that are already recorded; use the pair to back up your data or move it to another browser.
 
 A game only counts as won or lost once its end screen has been reached. Games joined part-way (for example after a page reload that missed the start) only include resources from that point on, and their start shows as "Unknown" if you already had more than two buildings.
 

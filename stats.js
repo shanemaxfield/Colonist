@@ -1,7 +1,7 @@
 // Stats page: reads recorded games from IndexedDB, summarizes any that are new
 // or have grown, and renders all-time stats.
 
-import { listGames, getEvents, saveSummary, deleteGame } from "./lib/db.js";
+import { listGames, getEvents, saveSummary, deleteGame, importGame } from "./lib/db.js";
 import { summarizeGame, SUMMARY_VERSION } from "./lib/summarize.js";
 import { aggregate } from "./lib/stats.js";
 
@@ -150,7 +150,35 @@ function renderGames(games) {
     deleteButton.addEventListener("click", async () => {
       if (!confirm("Delete this game and everything recorded for it?")) return;
       await deleteGame(game.key);
-      refresh();
+      const importFile = document.getElementById("importFile");
+document.getElementById("importButton").addEventListener("click", () => importFile.click());
+importFile.addEventListener("change", async () => {
+  const file = importFile.files[0];
+  importFile.value = "";
+  if (!file) return;
+
+  const status = document.getElementById("importStatus");
+  status.hidden = false;
+  try {
+    const data = JSON.parse(await file.text());
+    if (!data || !Array.isArray(data.games)) throw new Error("not a tracker export");
+    let added = 0;
+    let skipped = 0;
+    for (const game of data.games) {
+      if (!game || !game.key || !Array.isArray(game.events)) throw new Error("not a tracker export");
+      if (await importGame(game)) added += 1;
+      else skipped += 1;
+    }
+    status.textContent =
+      "Imported " + added + (added === 1 ? " game" : " games") +
+      (skipped ? "; skipped " + skipped + " already recorded." : ".");
+    await refresh();
+  } catch (error) {
+    status.textContent = "Could not import that file: " + error.message + ".";
+  }
+});
+
+refresh();
     });
     actions.append(exportButton, " ", deleteButton);
     row.append(actions);
@@ -177,5 +205,33 @@ async function refresh() {
 document.getElementById("exportAll").addEventListener("click", () =>
   exportGames(currentGames, "colonist-tracker-export.json")
 );
+
+const importFile = document.getElementById("importFile");
+document.getElementById("importButton").addEventListener("click", () => importFile.click());
+importFile.addEventListener("change", async () => {
+  const file = importFile.files[0];
+  importFile.value = "";
+  if (!file) return;
+
+  const status = document.getElementById("importStatus");
+  status.hidden = false;
+  try {
+    const data = JSON.parse(await file.text());
+    if (!data || !Array.isArray(data.games)) throw new Error("not a tracker export");
+    let added = 0;
+    let skipped = 0;
+    for (const game of data.games) {
+      if (!game || !game.key || !Array.isArray(game.events)) throw new Error("not a tracker export");
+      if (await importGame(game)) added += 1;
+      else skipped += 1;
+    }
+    status.textContent =
+      "Imported " + added + (added === 1 ? " game" : " games") +
+      (skipped ? "; skipped " + skipped + " already recorded." : ".");
+    await refresh();
+  } catch (error) {
+    status.textContent = "Could not import that file: " + error.message + ".";
+  }
+});
 
 refresh();
