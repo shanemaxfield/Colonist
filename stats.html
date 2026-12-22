@@ -5,58 +5,107 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Colonist Stats</title>
   <style>
+    /* Theme: "Harbour ledger" - a navy harbour band over a parchment page,
+       with the five resource colours used as accents throughout. */
     :root {
       color-scheme: light dark;
-      --bg: #f6f4ef;
-      --card: #ffffff;
-      --text: #1f2328;
-      --muted: #6b7280;
-      --line: #e3dfd6;
-      --accent: #b4532a;
-      --hover: #faf7f2;
+      --sea: #0e3554;
+      --sea-2: #14507f;
+      --foam: #a9dcf2;
+      --bg: #f3e8cf;
+      --card: #fffaf0;
+      --text: #24303a;
+      --muted: #6d6a5c;
+      --line: #e2d2a9;
+      --edge: #cdb984;
+      --accent: #c9521f;
+      --hover: #f8efd9;
+      --gold: #f0b92d;
+      --wood: #1f9a3c;
+      --brick: #e2652d;
+      --sheep: #8fc021;
+      --wheat: #f0b92d;
+      --ore: #9a9fa4;
+      --good: #2f8f3f;
+      --bad: #c8402f;
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg: #17181c;
-        --card: #212329;
-        --text: #e8e6e1;
-        --muted: #9aa0aa;
-        --line: #33363e;
-        --accent: #e08a5b;
-        --hover: #282b32;
+        --sea: #0a2338;
+        --sea-2: #103f66;
+        --foam: #2f7fb0;
+        --bg: #14212c;
+        --card: #1d2c39;
+        --text: #f1e9d6;
+        --muted: #a3acb0;
+        --line: #2f4354;
+        --edge: #0c1720;
+        --accent: #f08a55;
+        --hover: #243747;
+        --good: #5fc46f;
+        --bad: #f0796a;
       }
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      padding: 2rem 1.25rem 4rem;
+      padding: 0 0 4rem;
       background: var(--bg);
       color: var(--text);
-      font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+      font: 15px/1.5 ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI", system-ui, sans-serif;
     }
-    main { max-width: 960px; margin: 0 auto; }
-    header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
-    h1 { font-size: 1.5rem; margin: 0; }
-    h1 a { color: inherit; text-decoration: none; }
-    h2 { font-size: 1.35rem; margin: 0; }
-    h3 { font-size: 1rem; margin: 0 0 0.75rem; }
+    main { max-width: 960px; margin: 0 auto; padding: 0 1.25rem; }
+
+    /* Harbour band with a scalloped foam edge. */
+    .top {
+      background:
+        radial-gradient(circle at 20% -40%, rgba(255, 255, 255, 0.12), transparent 45%),
+        linear-gradient(180deg, var(--sea) 0%, var(--sea-2) 100%);
+      color: #fff;
+      padding: 1.1rem 1.25rem 1.5rem;
+      position: relative;
+    }
+    .top::after {
+      content: ""; position: absolute; left: 0; right: 0; bottom: -9px; height: 18px;
+      background:
+        radial-gradient(circle at 12px 0, var(--sea-2) 11px, transparent 12px) 0 0 / 24px 18px repeat-x,
+        radial-gradient(circle at 12px 2px, var(--foam) 12px, transparent 13px) 0 0 / 24px 18px repeat-x;
+    }
+    header { max-width: 960px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+    body:has(.replay) header { max-width: 1500px; }
+    h1 { font-size: 1.45rem; margin: 0; font-weight: 800; letter-spacing: 0.01em; }
+    h1 a { color: inherit; text-decoration: none; display: flex; align-items: center; gap: 0.6rem; }
+    .mark { width: 2.2rem; height: 2.2rem; flex: none; filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.3)); }
+    h1 small { display: block; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--foam); line-height: 1; margin-top: 0.15rem; }
+    h2 { font-size: 1.5rem; margin: 0; font-weight: 800; }
+    h3 { font-size: 0.82rem; margin: 0 0 0.7rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
     p { margin: 0; }
     a { color: var(--accent); }
     .muted { color: var(--muted); }
     .note { font-size: 0.85rem; margin-top: 0.6rem; }
     .buttons { display: flex; gap: 0.5rem; }
-    button {
-      font: inherit;
-      padding: 0.4rem 0.8rem;
-      border-radius: 6px;
-      border: 1px solid var(--line);
+
+    /* Chunky pressed buttons. */
+    button, a.button {
+      font: inherit; font-weight: 700;
+      padding: 0.4rem 0.9rem;
+      border-radius: 9px;
+      border: 2px solid var(--edge);
+      border-bottom-width: 4px;
       background: var(--card);
       color: var(--text);
       cursor: pointer;
+      text-decoration: none; display: inline-block;
+      transition: transform 0.06s, filter 0.12s;
     }
-    button:hover { border-color: var(--accent); }
+    button:hover, a.button:hover { filter: brightness(1.05); }
+    button:active, a.button:active { transform: translateY(2px); border-bottom-width: 2px; margin-bottom: 2px; }
+    button:focus-visible, a.button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+    .top button { background: #fff6dd; color: #24303a; border-color: #0a2338; }
+    a.button { background: var(--gold); color: #3a2a00; border-color: #a97a0c; }
 
-    .crumbs { margin-top: 1.25rem; font-size: 0.9rem; color: var(--muted); min-height: 1.4rem; }
+    .crumbs { margin-top: 1.6rem; font-size: 0.9rem; color: var(--muted); min-height: 1.4rem; font-weight: 600; }
+    .crumbs:empty { min-height: 0; margin-top: 1.4rem; }
     .crumbs a { text-decoration: none; }
     .crumbs a:hover { text-decoration: underline; }
     .crumbs .sep { margin: 0 0.4rem; }
@@ -64,56 +113,84 @@
 
     .card {
       background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 10px;
+      border: 2px solid var(--line);
+      border-bottom: 4px solid var(--edge);
+      border-radius: 14px;
       padding: 1rem 1.25rem;
     }
     section.card { margin-top: 1rem; }
-    a.card { display: block; color: inherit; text-decoration: none; transition: border-color 0.12s, transform 0.12s; }
-    a.card:hover, a.card:focus-visible { border-color: var(--accent); transform: translateY(-1px); outline: none; }
-    a.card .more { display: block; margin-top: 0.6rem; font-size: 0.85rem; color: var(--accent); }
+    a.card { display: block; color: inherit; text-decoration: none; transition: transform 0.12s, border-color 0.12s; }
+    a.card:hover, a.card:focus-visible { transform: translateY(-2px); border-color: var(--tone, var(--accent)); outline: none; }
+    a.card .more { display: block; margin-top: 0.7rem; font-size: 0.82rem; font-weight: 700; color: var(--accent); }
+    a.card .more::after { content: " ›"; }
 
-    .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-top: 1rem; }
-    .tile .value { font-size: 1.9rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+    /* Accent tones, one per resource. */
+    .tone-wood { --tone: var(--wood); }
+    .tone-brick { --tone: var(--brick); }
+    .tone-sheep { --tone: var(--sheep); }
+    .tone-wheat { --tone: var(--wheat); }
+    .tone-ore { --tone: var(--ore); }
+    .tone-sea { --tone: var(--sea-2); }
+
+    /* Headline tiles: a hex badge beside a big number. */
+    .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-top: 1rem; }
+    .tile { display: flex !important; align-items: center; gap: 0.9rem; }
+    .tile .badge {
+      flex: none; width: 3.1rem; height: 3.5rem; background: var(--tone, var(--gold));
+      clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+      display: flex; align-items: center; justify-content: center;
+      color: #fff; font-size: 1.3rem; font-weight: 800; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.3);
+    }
+    .tile .value { font-size: 1.9rem; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; }
+    .tile.small .value { font-size: 1.2rem; }
+
     .widgets { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 1rem; margin-top: 1rem; align-items: start; }
+    /* A coloured ribbon across the top of each widget. */
+    .widgets .card { padding-top: 0; overflow: hidden; }
+    .widgets .card h3 {
+      margin: 0 -1.25rem 0.8rem; padding: 0.5rem 1.25rem;
+      background: var(--tone, var(--sea-2)); color: #fff; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.3);
+    }
 
     ul { margin: 0; padding: 0; list-style: none; }
-    li.row { display: flex; justify-content: space-between; gap: 1rem; padding: 0.3rem 0; border-top: 1px solid var(--line); }
+    li.row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.32rem 0; border-top: 1px dashed var(--line); }
     li.row:first-child { border-top: 0; }
-    li.row .count { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    li.row .count { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
     li.row .label { min-width: 4.5rem; }
     .cap { text-transform: capitalize; }
-    .bar { flex: 1; align-self: center; height: 8px; min-width: 3rem; border-radius: 4px; background: var(--line); overflow: hidden; }
-    .bar span { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+    .bar { flex: 1; align-self: center; height: 10px; min-width: 3rem; border-radius: 999px; background: var(--line); overflow: hidden; }
+    .bar span { display: block; height: 100%; border-radius: 999px; background: var(--tone, var(--sea-2)); }
 
     .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
-    th, td { text-align: left; padding: 0.55rem 0.8rem 0.55rem 0; border-top: 1px solid var(--line); vertical-align: middle; }
-    th { border-top: 0; color: var(--muted); font-weight: 500; white-space: nowrap; }
+    th, td { text-align: left; padding: 0.55rem 0.8rem 0.55rem 0; border-top: 1px dashed var(--line); vertical-align: middle; }
+    th { border-top: 0; color: var(--muted); font-weight: 700; font-size: 0.75rem; letter-spacing: 0.07em; text-transform: uppercase; white-space: nowrap; }
     td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
     td.bar-cell { width: 30%; }
     td.bar-cell .bar { display: block; }
     tr.link { cursor: pointer; }
     tr.link:hover td { background: var(--hover); }
-    tr.link td:first-child a { color: inherit; text-decoration: none; font-weight: 550; }
+    tr.link td:first-child a { color: inherit; text-decoration: none; font-weight: 700; }
     tr.link td:last-child::after { content: "›"; color: var(--muted); margin-left: 0.6rem; }
-    .me { font-weight: 650; }
+    .me { font-weight: 800; }
 
+    /* Result pills. */
+    .pill { display: inline-block; padding: 0.05rem 0.6rem; border-radius: 999px; font-size: 0.8rem; font-weight: 800; border: 2px solid currentColor; white-space: nowrap; }
+    .pill.won { color: var(--good); }
+    .pill.lost { color: var(--bad); }
+    .pill.open { color: var(--muted); }
+
+    /* Resource chips. */
     .hexes { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-    .hex { border: 1px solid var(--line); border-radius: 999px; padding: 0.15rem 0.65rem; font-size: 0.88rem; }
+    .hex { border-radius: 8px; padding: 0.15rem 0.65rem; font-size: 0.88rem; font-weight: 700; color: #fff; background: var(--tone, #b9a36b); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); border-bottom: 3px solid rgba(0, 0, 0, 0.2); }
+    .dot { display: inline-block; width: 0.7rem; height: 0.8rem; margin-right: 0.45rem; vertical-align: -0.05rem; background: var(--tone, var(--muted)); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
     .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; }
     .columns section.card { margin-top: 1rem; }
-
-    a.button {
-      display: inline-block; padding: 0.4rem 0.8rem; border-radius: 6px; text-decoration: none;
-      background: var(--accent); color: #fff; border: 1px solid var(--accent);
-    }
-    a.button:hover { filter: brightness(1.08); }
 
     /* Replay */
     .replay { margin-top: 1rem; }
     .players { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.6rem; }
-    .player { background: var(--card); border: 2px solid var(--line); border-radius: 10px; overflow: hidden; }
+    .player { background: var(--card); border: 2px solid var(--line); border-bottom: 4px solid var(--edge); border-radius: 12px; overflow: hidden; }
     .player.current { border-color: #ffd23f; box-shadow: 0 0 0 2px rgba(255, 210, 63, 0.35); }
     .player-name { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0.6rem; color: #fff; font-weight: 650; border-bottom: 2px solid; text-shadow: 0 1px 1px rgba(0,0,0,0.45); }
     .player-name .points { background: rgba(0,0,0,0.3); border-radius: 6px; min-width: 1.7rem; text-align: center; padding: 0 0.3rem; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
@@ -177,7 +254,7 @@
     .events-card .note { margin: 0 0 0.5rem; }
     .replay-controls { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
     .replay-controls input[type="range"] { flex: 1; min-width: 8rem; accent-color: var(--accent); }
-    .replay-controls select { font: inherit; padding: 0.35rem 0.4rem; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+    .replay-controls select { font: inherit; font-weight: 700; padding: 0.35rem 0.4rem; border-radius: 9px; border: 2px solid var(--edge); background: var(--card); color: var(--text); }
     .replay-controls .position { font-variant-numeric: tabular-nums; white-space: nowrap; }
     ol.replay-log { margin: 0; padding: 0; list-style: none; flex: 1 1 0; min-height: 260px; overflow-y: auto; position: relative; }
     ol.replay-log li { display: flex; gap: 0.6rem; padding: 0.3rem 0.5rem; border-radius: 6px; cursor: pointer; font-size: 0.88rem; }
@@ -194,15 +271,22 @@
   </style>
 </head>
 <body>
-  <main>
+  <div class="top">
     <header>
-      <h1><a href="#/">Colonist stats</a></h1>
+      <h1><a href="#/">
+        <svg class="mark" viewBox="0 0 40 44" aria-hidden="true">
+          <polygon points="20,1 38,11.5 38,32.5 20,43 2,32.5 2,11.5" fill="#f0b92d" stroke="#7a560a" stroke-width="2" stroke-linejoin="round"/>
+          <rect x="11" y="24" width="4.5" height="9" rx="1" fill="#0e3554"/><rect x="17.7" y="18" width="4.5" height="15" rx="1" fill="#0e3554"/><rect x="24.5" y="12" width="4.5" height="21" rx="1" fill="#0e3554"/>
+        </svg>
+        <span>Colonist stats<small>Harbour ledger</small></span></a></h1>
       <div class="buttons">
         <button type="button" id="importButton">Import data</button>
         <input type="file" id="importFile" accept=".json,application/json" hidden />
         <button type="button" id="exportAll">Export all data</button>
       </div>
     </header>
+  </div>
+  <main>
     <p class="muted note" id="importStatus" hidden></p>
     <nav class="crumbs" id="crumbs" aria-label="Breadcrumb"></nav>
     <div id="view"></div>

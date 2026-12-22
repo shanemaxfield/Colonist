@@ -49,11 +49,25 @@ function winRate(rec) {
   return rec.finished ? Math.round((rec.wins / rec.finished) * 100) + "%" : "–";
 }
 
-function bar(fraction) {
+// `tone` is a resource name (or "sea") that picks the bar's colour.
+function bar(fraction, tone) {
   const fill = h("span");
   fill.style.width = Math.max(0, Math.min(1, fraction)) * 100 + "%";
-  return h("span", { class: "bar" }, fill);
+  return h("span", { class: "bar" + (tone ? " tone-" + tone : "") }, fill);
 }
+
+function resultPill(summary) {
+  const kind = !summary || !summary.result ? "open" : summary.result.won ? "won" : "lost";
+  return h("span", { class: "pill " + kind }, resultText(summary));
+}
+
+// A resource name with a small hex in its colour.
+function resourceLabel(name) {
+  return h("span", { class: "cap" }, h("span", { class: "dot tone-" + name }), name);
+}
+
+// Ribbon colours for the dashboard widgets, in order.
+const WIDGET_TONES = ["wood", "brick", "ore", "sheep", "sea", "wheat"];
 
 function formatDuration(ms) {
   if (!ms) return "–";
@@ -142,7 +156,7 @@ function gamesTable(list, extra) {
     cells.push(
       h("td", {}, start ? start.numberPattern : "Unknown"),
       h("td", {}, start ? start.resourcePattern : "Unknown"),
-      h("td", {}, resultText(summary))
+      h("td", {}, resultPill(summary))
     );
     body.append(linkRow(href("game", game.key), new Date(game.startedAt).toLocaleString(), ...cells));
   }
@@ -175,15 +189,17 @@ function dashboardView() {
   const distinct = breakdown(games, findDimension("distinct"));
   const fourStarts = distinct.rows.find((row) => row.value === "4");
 
-  const tile = (target, value, label) =>
-    h("a", { class: "card tile", href: target }, h("div", { class: "value" }, value), h("div", { class: "muted" }, label));
+  const tile = (target, value, label, tone, mark) =>
+    h("a", { class: "card tile tone-" + tone, href: target },
+      h("span", { class: "badge", "aria-hidden": "true" }, mark),
+      h("div", {}, h("div", { class: "value" }, value), h("div", { class: "muted" }, label)));
 
   const tiles = h(
     "div",
     { class: "tiles" },
-    tile(href("games"), String(games.length), "Games recorded"),
-    tile(href("d", "result"), overall.wins + " of " + overall.finished, "Finished games won"),
-    tile(href("d", "distinct", "4"), String(fourStarts ? fourStarts.games.length : 0), "Starts with only 4 resources")
+    tile(href("games"), String(games.length), "Games recorded", "sea", "#"),
+    tile(href("d", "result"), overall.wins + " of " + overall.finished, "Finished games won", "wheat", "★"),
+    tile(href("d", "distinct", "4"), String(fourStarts ? fourStarts.games.length : 0), "Starts with only 4 resources", "brick", "4")
   );
 
   const widgets = h("div", { class: "widgets" });
@@ -194,15 +210,16 @@ function dashboardView() {
   const resourceList = h("ul");
   for (const row of totals) {
     resourceList.append(
-      h("li", { class: "row" }, h("span", { class: "label cap" }, row.name), bar(row.total / most), h("span", { class: "count" }, String(row.total)))
+      h("li", { class: "row" }, h("span", { class: "label" }, resourceLabel(row.name)), bar(row.total / most, row.name), h("span", { class: "count" }, String(row.total)))
     );
   }
   widgets.append(
-    h("a", { class: "card", href: href("resources") }, h("h3", {}, "Resources collected"), resourceList, h("span", { class: "more" }, "View breakdown"))
+    h("a", { class: "card tone-sea", href: href("resources") }, h("h3", {}, "Resources collected"), resourceList, h("span", { class: "more" }, "View breakdown"))
   );
 
   // One widget per dimension
-  for (const dimension of DIMENSIONS) {
+  for (const [index, dimension] of DIMENSIONS.entries()) {
+    const tone = WIDGET_TONES[index % WIDGET_TONES.length];
     const { rows } = breakdown(games, dimension);
     const list = h("ul");
     if (rows.length === 0) list.append(h("li", { class: "muted" }, "No data yet"));
@@ -213,7 +230,7 @@ function dashboardView() {
     }
     const more = rows.length > 4 ? "View all " + rows.length : "View breakdown";
     widgets.append(
-      h("a", { class: "card", href: href("d", dimension.id) }, h("h3", {}, dimension.title), list, h("span", { class: "more" }, more))
+      h("a", { class: "card tone-" + tone, href: href("d", dimension.id) }, h("h3", {}, dimension.title), list, h("span", { class: "more" }, more))
     );
   }
 
@@ -297,8 +314,8 @@ function resourcesView() {
     body.append(
       linkRow(
         href("resources", row.name),
-        h("span", { class: "cap" }, row.name),
-        h("td", { class: "bar-cell" }, bar(row.total / most)),
+        resourceLabel(row.name),
+        h("td", { class: "bar-cell" }, bar(row.total / most, row.name)),
         h("td", { class: "num" }, String(row.total)),
         h("td", { class: "num" }, row.perGame.toFixed(1)),
         h("td", { class: "num" }, String(row.best))
@@ -384,15 +401,14 @@ function gameView(game) {
 
   const result = summary.result;
   const tile = (value, label) =>
-    h("div", { class: "card tile" }, h("div", { class: "value" }, value), h("div", { class: "muted" }, label));
+    h("div", { class: "card tile small" }, h("div", {}, h("div", { class: "value" }, value), h("div", { class: "muted" }, label)));
   const tiles = h(
     "div",
     { class: "tiles" },
-    tile(resultText(summary), result && result.rank ? "Finished in place " + result.rank : "Result"),
+    tile(resultPill(summary), result && result.rank ? "Finished in place " + result.rank : "Result"),
     tile(result ? awardText(result) : "–", "Award held at the end"),
     tile(result ? formatDuration(result.durationMs) : "–", result && result.turns ? result.turns + " turns" : "Length")
   );
-  for (const node of tiles.querySelectorAll(".value")) node.style.fontSize = "1.3rem";
 
   // Starting settlements
   const startCard = h("section", { class: "card" }, h("h3", {}, "Starting settlements"));
@@ -400,7 +416,7 @@ function gameView(game) {
     summary.start.settlements.forEach((settlement, index) => {
       const hexes = h("div", { class: "hexes" });
       for (const hex of settlement.hexes) {
-        hexes.append(h("span", { class: "hex cap" }, hex.resource + (hex.number ? " " + hex.number : "")));
+        hexes.append(h("span", { class: "hex cap tone-" + hex.resource }, hex.resource + (hex.number ? " " + hex.number : "")));
       }
       startCard.append(h("p", { class: "muted", style: index ? "margin-top:0.75rem" : "" }, index === 0 ? "First" : "Second"), hexes);
     });
@@ -416,7 +432,7 @@ function gameView(game) {
   let total = 0;
   for (const name of RESOURCE_NAMES) {
     total += counts[name];
-    list.append(h("li", { class: "row" }, h("span", { class: "label cap" }, name), bar(counts[name] / most), h("span", { class: "count" }, String(counts[name]))));
+    list.append(h("li", { class: "row" }, h("span", { class: "label" }, resourceLabel(name)), bar(counts[name] / most, name), h("span", { class: "count" }, String(counts[name]))));
   }
   list.append(h("li", { class: "row" }, h("span", {}, "Total"), h("span", { class: "count" }, String(total))));
   const resourceCard = h("section", { class: "card" }, h("h3", {}, "Resources collected"), list);
