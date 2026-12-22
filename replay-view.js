@@ -336,8 +336,7 @@ function drawPieces(layer, map, step, board) {
   for (const [index, edge] of Object.entries(map.tileEdgeStates || {})) {
     if (edge.owner === undefined) continue;
     const [a, b] = edgePoints(edge);
-    const inset = (from, to) => ({ x: from.x + (to.x - from.x) * 0.12, y: from.y + (to.y - from.y) * 0.12 });
-    const p = inset(a, b), q = inset(b, a);
+    const p = a, q = b; // corner to corner, so neighbouring roads join
     const line = { x1: p.x, y1: p.y, x2: q.x, y2: q.y };
     const colours = paint(edge.owner);
     if (changedEdges.has(Number(index))) layer.append(svg("line", { ...line, class: "new-road" }));
@@ -353,36 +352,33 @@ function drawPieces(layer, map, step, board) {
     const colours = paint(corner.owner);
     const city = corner.buildingType === 2;
     if (changedCorners.has(Number(index))) layer.append(svg("circle", { cx: c.x, cy: c.y, r: 0.5, class: "new-piece" }));
-    const light = shade(colours.fill, 0.34);
-    const dark = shade(colours.fill, -0.28);
+    const light = shade(colours.fill, 0.3);
+    const dark = shade(colours.fill, -0.22);
     const face = (pairs, fill) =>
       poly(pairs.map(([x, y]) => [(c.x + x).toFixed(3), (c.y + y).toFixed(3)]), { fill, stroke: colours.edge, class: "building" });
     const group = svg("g", {}, svg("title", {}, city ? "City" : "Settlement"));
-    if (city) group.setAttribute("transform", `translate(${c.x} ${c.y}) scale(1.14) translate(${-c.x} ${-c.y})`);
-
+    // The house is seen corner-on: a lit left half and a shaded right half
+    // under a peaked roof, with a small door at the foot of the middle ridge.
+    const house = (dx) => [
+      face([[dx - 0.29, 0.2], [dx - 0.29, -0.06], [dx, -0.34], [dx, 0.28]], light),
+      face([[dx, 0.28], [dx, -0.34], [dx + 0.29, -0.06], [dx + 0.29, 0.2]], colours.fill),
+      face([[dx - 0.29, 0.2], [dx - 0.29, 0.06], [dx, 0.13], [dx, 0.28]], colours.fill),
+      face([[dx, 0.28], [dx, 0.13], [dx + 0.29, 0.06], [dx + 0.29, 0.2]], dark),
+      svg("path", { d: `M ${c.x + dx - 0.04} ${c.y + 0.27} v -0.07 a 0.04 0.04 0 0 1 0.08 0 v 0.07 Z`, fill: colours.edge }),
+    ];
     if (city) {
-      // A long hall with a taller gabled tower at its right end.
+      // A low wing with two windows, attached to the right of the house.
       group.append(
-        face([[-0.36, 0.24], [-0.36, 0.0], [0.02, 0.0], [0.02, 0.24]], colours.fill),
-        face([[-0.36, 0.0], [-0.25, -0.09], [0.13, -0.09], [0.02, 0.0]], light),
-        face([[-0.04, 0.24], [-0.04, -0.17], [0.1, -0.38], [0.24, -0.17], [0.24, 0.24]], colours.fill),
-        face([[0.24, 0.24], [0.24, -0.17], [0.37, -0.25], [0.37, 0.15]], dark),
-        face([[0.1, -0.38], [0.24, -0.17], [0.37, -0.25], [0.23, -0.46]], light),
-        svg("rect", { x: c.x + 0.055, y: c.y + 0.07, width: 0.09, height: 0.17, rx: 0.02, fill: colours.edge }),
-        svg("rect", { x: c.x - 0.27, y: c.y + 0.07, width: 0.07, height: 0.08, fill: colours.edge }),
-        svg("rect", { x: c.x - 0.14, y: c.y + 0.07, width: 0.07, height: 0.08, fill: colours.edge }),
-        svg("rect", { x: c.x + 0.065, y: c.y - 0.13, width: 0.07, height: 0.08, fill: colours.edge })
+        face([[0.05, 0.26], [0.05, 0.04], [0.5, 0.04], [0.5, 0.26]], dark),
+        face([[0.05, 0.04], [0.12, -0.06], [0.52, -0.06], [0.5, 0.04]], colours.fill),
+        svg("rect", { x: c.x + 0.27, y: c.y + 0.11, width: 0.065, height: 0.055, fill: colours.edge }),
+        svg("rect", { x: c.x + 0.38, y: c.y + 0.11, width: 0.065, height: 0.055, fill: colours.edge }),
+        ...house(-0.12)
       );
     } else {
-      // A small house: gabled front, side wall and one roof slope.
-      group.append(
-        face([[-0.22, 0.22], [-0.22, -0.02], [-0.07, -0.25], [0.08, -0.02], [0.08, 0.22]], colours.fill),
-        face([[0.08, 0.22], [0.08, -0.02], [0.24, -0.11], [0.24, 0.13]], dark),
-        face([[-0.07, -0.25], [0.08, -0.02], [0.24, -0.11], [0.09, -0.34]], light),
-        svg("rect", { x: c.x - 0.115, y: c.y + 0.06, width: 0.09, height: 0.16, rx: 0.02, fill: colours.edge })
-      );
+      group.append(...house(0));
     }
-    layer.append(svg("ellipse", { cx: c.x + 0.02, cy: c.y + 0.23, rx: city ? 0.4 : 0.27, ry: 0.075, class: "piece-shadow" }), group);
+    layer.append(group);
   }
 
   const robberHex = (map.tileHexStates || {})[board.robberTile];

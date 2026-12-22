@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Colonist Game Tracker",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "Captures game data from colonist.io for stats and analysis",
   "permissions": [
     "unlimitedStorage"
