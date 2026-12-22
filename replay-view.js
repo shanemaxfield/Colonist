@@ -34,6 +34,14 @@ function paint(color) {
   return PLAYER_PAINT[color] || SPARE_PAINT[color % SPARE_PAINT.length];
 }
 
+// Mixes a #rrggbb colour toward white (amount > 0) or black (amount < 0).
+function shade(hex, amount) {
+  const target = amount > 0 ? 255 : 0;
+  const mix = Math.abs(amount);
+  const part = (i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - mix) + target * mix);
+  return "#" + [1, 3, 5].map((i) => part(i).toString(16).padStart(2, "0")).join("");
+}
+
 function svg(tag, attrs, ...children) {
   const node = document.createElementNS(SVG_NS, tag);
   for (const [name, value] of Object.entries(attrs || {})) node.setAttribute(name, value);
@@ -61,66 +69,109 @@ function elapsed(ms) {
   return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
 }
 
-// ---------- Terrain icons ----------
-// Original drawings, each fitting roughly a 0.8 x 0.6 box centred on 0,0.
+// ---------- Terrain art ----------
+// Original drawings. Each scene fits a box about 1.2 wide and 0.7 tall,
+// centred on 0,0, and is placed in the upper half of its tile.
 
-function tree(dx, dy) {
-  const edge = { stroke: "#1f5324", "stroke-width": 0.022, "stroke-linejoin": "round" };
+function tree(dx, dy, size = 1, dark = false) {
+  const edge = { stroke: "#17421c", "stroke-width": 0.02, "stroke-linejoin": "round" };
+  const low = dark ? "#236b2b" : "#2c7d33";
+  const mid = dark ? "#2c7d33" : "#379140";
+  const top = dark ? "#379140" : "#49a94f";
+  const at = (x, y) => [dx + x * size, dy + y * size];
   return [
-    svg("rect", { x: dx - 0.035, y: dy + 0.16, width: 0.07, height: 0.13, fill: "#7a4a21" }),
-    poly([[dx - 0.19, dy + 0.2], [dx + 0.19, dy + 0.2], [dx, dy - 0.1]], { fill: "#2c7d33", ...edge }),
-    poly([[dx - 0.14, dy + 0.03], [dx + 0.14, dy + 0.03], [dx, dy - 0.25]], { fill: "#3d9a44", ...edge }),
+    svg("rect", { x: dx - 0.03 * size, y: dy + 0.15 * size, width: 0.06 * size, height: 0.12 * size, fill: "#6b3f1c", stroke: "#3d2410", "stroke-width": 0.012 }),
+    poly([at(-0.19, 0.2), at(0.19, 0.2), at(0, -0.06)], { fill: low, ...edge }),
+    poly([at(-0.15, 0.06), at(0.15, 0.06), at(0, -0.18)], { fill: mid, ...edge }),
+    poly([at(-0.11, -0.07), at(0.11, -0.07), at(0, -0.3)], { fill: top, ...edge }),
   ];
 }
 
-const ICONS = {
-  wood: () => [...tree(-0.27, 0.04), ...tree(0.27, 0.04), ...tree(0, -0.04)],
-  brick: () =>
-    [[-0.31, 0.03], [0.03, 0.03], [-0.14, -0.17]].map(([x, y]) =>
-      svg("rect", { x, y, width: 0.28, height: 0.17, rx: 0.03, fill: "#f4ad80", stroke: "#7d2f12", "stroke-width": 0.03 })
+function brickRow(x, y, count) {
+  const parts = [];
+  for (let i = 0; i < count; i++) {
+    const bx = x + i * 0.27;
+    parts.push(
+      svg("rect", { x: bx, y, width: 0.255, height: 0.15, rx: 0.025, fill: "#f6b189", stroke: "#73290f", "stroke-width": 0.028 }),
+      svg("line", { x1: bx + 0.05, y1: y + 0.045, x2: bx + 0.16, y2: y + 0.045, stroke: "#ffe0cb", "stroke-width": 0.024, "stroke-linecap": "round" })
+    );
+  }
+  return parts;
+}
+
+function sheepShape(dx, dy, size = 1) {
+  const wool = { fill: "#ffffff", stroke: "#5e6f52", "stroke-width": 0.022 };
+  const at = (x) => dx + x * size;
+  const up = (y) => dy + y * size;
+  return [
+    svg("rect", { x: at(-0.14), y: up(0.08), width: 0.05 * size, height: 0.15 * size, rx: 0.015, fill: "#34312f" }),
+    svg("rect", { x: at(0.05), y: up(0.08), width: 0.05 * size, height: 0.15 * size, rx: 0.015, fill: "#34312f" }),
+    ...[[-0.17, 0.0], [-0.08, -0.1], [0.06, -0.1], [0.15, 0.0], [0.0, 0.08], [-0.12, 0.07], [0.1, 0.07]].map(([x, y]) =>
+      svg("circle", { cx: at(x), cy: up(y), r: 0.09 * size, ...wool })
     ),
-  sheep: () => {
-    const wool = { fill: "#ffffff", stroke: "#6f7f60", "stroke-width": 0.025 };
-    return [
-      svg("rect", { x: -0.15, y: 0.1, width: 0.055, height: 0.15, fill: "#3b3b3b" }),
-      svg("rect", { x: 0.06, y: 0.1, width: 0.055, height: 0.15, fill: "#3b3b3b" }),
-      ...[[-0.17, 0.0], [-0.07, -0.1], [0.07, -0.1], [0.16, 0.0], [0.0, 0.08], [-0.12, 0.08], [0.1, 0.08]].map(([cx, cy]) =>
-        svg("circle", { cx, cy, r: 0.095, ...wool })
-      ),
-      svg("ellipse", { cx: 0, cy: 0, rx: 0.19, ry: 0.11, fill: "#ffffff" }),
-      svg("ellipse", { cx: 0.25, cy: -0.05, rx: 0.085, ry: 0.1, fill: "#3b3b3b" }),
-    ];
-  },
-  wheat: () => {
-    const parts = [];
-    for (const dx of [-0.2, 0, 0.2]) {
-      parts.push(svg("line", { x1: dx, y1: 0.28, x2: dx, y2: -0.12, stroke: "#8f6410", "stroke-width": 0.03, "stroke-linecap": "round" }));
-      for (const y of [0.02, -0.09, -0.2]) {
-        for (const side of [-1, 1]) {
-          parts.push(svg("ellipse", {
-            cx: dx + side * 0.05, cy: y, rx: 0.04, ry: 0.065, fill: "#fff3ad", stroke: "#8f6410", "stroke-width": 0.016,
-            transform: `rotate(${side * 28} ${dx + side * 0.05} ${y})`,
-          }));
-        }
-      }
-      parts.push(svg("ellipse", { cx: dx, cy: -0.27, rx: 0.04, ry: 0.065, fill: "#fff3ad", stroke: "#8f6410", "stroke-width": 0.016 }));
+    svg("ellipse", { cx: at(0), cy: up(0), rx: 0.18 * size, ry: 0.1 * size, fill: "#ffffff" }),
+    svg("ellipse", { cx: at(0.24), cy: up(-0.05), rx: 0.085 * size, ry: 0.1 * size, fill: "#34312f" }),
+    svg("ellipse", { cx: at(0.2), cy: up(-0.14), rx: 0.035 * size, ry: 0.05 * size, fill: "#34312f", transform: `rotate(-35 ${at(0.2)} ${up(-0.14)})` }),
+    svg("circle", { cx: at(0.26), cy: up(-0.07), r: 0.016 * size, fill: "#ffffff" }),
+  ];
+}
+
+function wheatStalk(dx, lean) {
+  const parts = [];
+  const tipX = dx + lean * 0.5;
+  const pivot = `${dx} 0.3`;
+  const group = svg("g", { transform: `rotate(${lean * 40} ${pivot})` });
+  group.append(svg("line", { x1: dx, y1: 0.3, x2: dx, y2: -0.1, stroke: "#8a5f0e", "stroke-width": 0.028, "stroke-linecap": "round" }));
+  for (const y of [0.04, -0.07, -0.18]) {
+    for (const side of [-1, 1]) {
+      group.append(svg("ellipse", {
+        cx: dx + side * 0.048, cy: y, rx: 0.038, ry: 0.066, fill: "#fff0a0", stroke: "#8a5f0e", "stroke-width": 0.016,
+        transform: `rotate(${side * 28} ${dx + side * 0.048} ${y})`,
+      }));
     }
-    return parts;
-  },
+  }
+  group.append(svg("ellipse", { cx: dx, cy: -0.26, rx: 0.038, ry: 0.068, fill: "#fff0a0", stroke: "#8a5f0e", "stroke-width": 0.016 }));
+  parts.push(group);
+  return parts;
+}
+
+const ICONS = {
+  wood: () => [
+    ...tree(-0.2, -0.1, 0.8, true), ...tree(0.2, -0.1, 0.8, true),
+    ...tree(-0.4, 0.04), ...tree(0.4, 0.04), ...tree(0, 0.06, 1.1),
+  ],
+  brick: () => [...brickRow(-0.4, 0.13, 3), ...brickRow(-0.265, -0.03, 2), ...brickRow(-0.13, -0.19, 1)],
+  sheep: () => [
+    ...[[-0.5, 0.26], [0.0, 0.3], [0.46, 0.24]].map(([x, y]) =>
+      svg("path", { d: `M ${x - 0.06} ${y} l 0.03 -0.09 l 0.03 0.07 l 0.03 -0.1 l 0.03 0.12 Z`, fill: "#5aa332", stroke: "#3c7a1f", "stroke-width": 0.012, "stroke-linejoin": "round" })
+    ),
+    ...sheepShape(0.22, -0.08, 0.72),
+    ...sheepShape(-0.2, 0.06, 1),
+  ],
+  wheat: () => [
+    ...wheatStalk(-0.0, -0.9), ...wheatStalk(0.0, 0.9), ...wheatStalk(0.0, -0.45), ...wheatStalk(0.0, 0.45), ...wheatStalk(0, 0),
+    svg("rect", { x: -0.07, y: 0.17, width: 0.14, height: 0.06, rx: 0.02, fill: "#c2452d", stroke: "#6e2212", "stroke-width": 0.016 }),
+  ],
   ore: () => {
-    const edge = { stroke: "#434b54", "stroke-width": 0.028, "stroke-linejoin": "round" };
+    const edge = { stroke: "#3a424b", "stroke-width": 0.026, "stroke-linejoin": "round" };
     return [
-      poly([[-0.32, 0.22], [-0.22, -0.08], [-0.02, -0.24], [0.14, -0.06], [0.2, 0.22]], { fill: "#d3dae1", ...edge }),
-      poly([[-0.22, -0.08], [-0.02, -0.24], [-0.04, 0.02]], { fill: "#eef2f6", ...edge }),
-      poly([[0.04, 0.22], [0.13, 0.02], [0.29, 0.0], [0.36, 0.22]], { fill: "#e6ebf0", ...edge }),
+      poly([[-0.56, 0.28], [-0.3, -0.12], [-0.14, 0.06], [-0.02, 0.28]], { fill: "#8d97a2", ...edge }),
+      poly([[-0.34, 0.28], [-0.02, -0.3], [0.2, 0.02], [0.34, 0.28]], { fill: "#c3ccd5", ...edge }),
+      poly([[-0.02, -0.3], [0.2, 0.02], [0.34, 0.28], [0.08, 0.28], [0.02, 0.0]], { fill: "#9da7b2", ...edge }),
+      poly([[-0.02, -0.3], [-0.115, -0.13], [-0.05, -0.16], [0.0, -0.09], [0.05, -0.15], [0.085, -0.15]], { fill: "#ffffff", ...edge, "stroke-width": 0.018 }),
+      poly([[0.16, 0.28], [0.36, -0.04], [0.56, 0.28]], { fill: "#aab4be", ...edge }),
+      poly([[0.36, -0.04], [0.56, 0.28], [0.4, 0.28]], { fill: "#858f9a", ...edge }),
     ];
   },
   desert: () => {
-    const arm = { fill: "none", stroke: "#4f9a4a", "stroke-width": 0.085, "stroke-linecap": "round", "stroke-linejoin": "round" };
+    const arm = { fill: "none", stroke: "#4c9a47", "stroke-width": 0.085, "stroke-linecap": "round", "stroke-linejoin": "round" };
+    const rim = { ...arm, stroke: "#2c6a2a", "stroke-width": 0.125 };
+    const body = ["M 0 0.26 V -0.26", "M 0 0.06 H -0.17 V -0.08", "M 0 -0.02 H 0.17 V -0.17"];
     return [
-      svg("path", { d: "M 0 0.28 V -0.24", ...arm, "stroke-width": 0.11 }),
-      svg("path", { d: "M 0 0.08 H -0.17 V -0.06", ...arm }),
-      svg("path", { d: "M 0 0.0 H 0.17 V -0.15", ...arm }),
+      svg("path", { d: "M -0.55 0.3 Q -0.3 0.14 -0.05 0.3 Z", fill: "#dcc37f", stroke: "#b89a52", "stroke-width": 0.018 }),
+      svg("path", { d: "M 0.0 0.32 Q 0.3 0.12 0.58 0.32 Z", fill: "#dcc37f", stroke: "#b89a52", "stroke-width": 0.018 }),
+      ...body.map((d, i) => svg("path", { d, ...rim, "stroke-width": i === 0 ? 0.15 : 0.125 })),
+      ...body.map((d, i) => svg("path", { d, ...arm, "stroke-width": i === 0 ? 0.11 : 0.085 })),
     ];
   },
 };
@@ -177,6 +228,18 @@ function buildBoard(map) {
     "aria-label": "Game board",
   });
 
+  // One soft gradient per terrain: lighter in the middle, darker at the rim.
+  const defs = svg("defs", {});
+  for (const [name, colour] of Object.entries(HEX_FILL)) {
+    defs.append(
+      svg("radialGradient", { id: "tile-" + name, cx: "50%", cy: "38%", r: "75%" },
+        svg("stop", { offset: "0%", "stop-color": shade(colour, 0.22) }),
+        svg("stop", { offset: "62%", "stop-color": colour }),
+        svg("stop", { offset: "100%", "stop-color": shade(colour, -0.16) }))
+    );
+  }
+  root.append(defs);
+
   // Shallows, then beach, then tiles.
   for (const hex of hexes) root.append(svg("polygon", { points: points(hexOutline(hexCenter(hex), 1.36)), class: "shallows" }));
   for (const hex of hexes) root.append(svg("polygon", { points: points(hexOutline(hexCenter(hex), 1.2)), fill: SAND, stroke: SAND, "stroke-width": 0.08, "stroke-linejoin": "round" }));
@@ -193,15 +256,15 @@ function buildBoard(map) {
     const center = hexCenter(hex);
     const resource = RESOURCES[hex.type] || "desert";
     root.append(
-      svg("polygon", { points: points(hexOutline(center, 0.95)), fill: HEX_FILL[resource] || HEX_FILL.desert, class: "hex-shape" },
+      svg("polygon", { points: points(hexOutline(center, 0.93)), fill: `url(#tile-${resource in HEX_FILL ? resource : "desert"})`, stroke: shade(HEX_FILL[resource] || HEX_FILL.desert, -0.38), class: "hex-shape" },
         svg("title", {}, resource + (hex.diceNumber ? " " + hex.diceNumber : ""))),
-      svg("polygon", { points: points(hexOutline(center, 0.86)), class: "hex-inner" })
+      svg("polygon", { points: points(hexOutline(center, 0.85)), class: "hex-inner" })
     );
     if (!hex.diceNumber) {
-      root.append(icon(resource, center.x, center.y, 0.95));
+      root.append(icon(resource, center.x, center.y - 0.05, 1.05));
       continue;
     }
-    root.append(icon(resource, center.x, center.y - 0.36, 0.78));
+    root.append(icon(resource, center.x, center.y - 0.36, 0.8));
     const hot = hex.diceNumber === 6 || hex.diceNumber === 8;
     const tokenY = center.y + 0.3;
     root.append(
@@ -275,18 +338,36 @@ function drawPieces(layer, map, step, board) {
     const colours = paint(corner.owner);
     const city = corner.buildingType === 2;
     if (changedCorners.has(Number(index))) layer.append(svg("circle", { cx: c.x, cy: c.y, r: 0.5, class: "new-piece" }));
-    const shape = city
-      ? [[-0.31, 0.22], [-0.31, -0.1], [-0.14, -0.32], [0.03, -0.1], [0.03, -0.03], [0.31, -0.03], [0.31, 0.22]]
-      : [[-0.2, 0.2], [-0.2, -0.05], [0, -0.27], [0.2, -0.05], [0.2, 0.2]];
-    const roof = city ? [[-0.31, -0.1], [-0.14, -0.32], [0.03, -0.1]] : [[-0.2, -0.05], [0, -0.27], [0.2, -0.05]];
-    const move = (pairs) => pairs.map(([x, y]) => [(c.x + x).toFixed(3), (c.y + y).toFixed(3)]);
-    layer.append(
-      svg("ellipse", { cx: c.x, cy: c.y + 0.21, rx: city ? 0.33 : 0.23, ry: 0.07, class: "piece-shadow" }),
-      svg("g", {},
-        svg("title", {}, city ? "City" : "Settlement"),
-        poly(move(shape), { fill: colours.fill, stroke: colours.edge, class: "building" }),
-        svg("polyline", { points: move(roof).map((pair) => pair.join(",")).join(" "), class: "roof" }))
-    );
+    const light = shade(colours.fill, 0.34);
+    const dark = shade(colours.fill, -0.28);
+    const face = (pairs, fill) =>
+      poly(pairs.map(([x, y]) => [(c.x + x).toFixed(3), (c.y + y).toFixed(3)]), { fill, stroke: colours.edge, class: "building" });
+    const group = svg("g", {}, svg("title", {}, city ? "City" : "Settlement"));
+    if (city) group.setAttribute("transform", `translate(${c.x} ${c.y}) scale(1.14) translate(${-c.x} ${-c.y})`);
+
+    if (city) {
+      // A long hall with a taller gabled tower at its right end.
+      group.append(
+        face([[-0.36, 0.24], [-0.36, 0.0], [0.02, 0.0], [0.02, 0.24]], colours.fill),
+        face([[-0.36, 0.0], [-0.25, -0.09], [0.13, -0.09], [0.02, 0.0]], light),
+        face([[-0.04, 0.24], [-0.04, -0.17], [0.1, -0.38], [0.24, -0.17], [0.24, 0.24]], colours.fill),
+        face([[0.24, 0.24], [0.24, -0.17], [0.37, -0.25], [0.37, 0.15]], dark),
+        face([[0.1, -0.38], [0.24, -0.17], [0.37, -0.25], [0.23, -0.46]], light),
+        svg("rect", { x: c.x + 0.055, y: c.y + 0.07, width: 0.09, height: 0.17, rx: 0.02, fill: colours.edge }),
+        svg("rect", { x: c.x - 0.27, y: c.y + 0.07, width: 0.07, height: 0.08, fill: colours.edge }),
+        svg("rect", { x: c.x - 0.14, y: c.y + 0.07, width: 0.07, height: 0.08, fill: colours.edge }),
+        svg("rect", { x: c.x + 0.065, y: c.y - 0.13, width: 0.07, height: 0.08, fill: colours.edge })
+      );
+    } else {
+      // A small house: gabled front, side wall and one roof slope.
+      group.append(
+        face([[-0.22, 0.22], [-0.22, -0.02], [-0.07, -0.25], [0.08, -0.02], [0.08, 0.22]], colours.fill),
+        face([[0.08, 0.22], [0.08, -0.02], [0.24, -0.11], [0.24, 0.13]], dark),
+        face([[-0.07, -0.25], [0.08, -0.02], [0.24, -0.11], [0.09, -0.34]], light),
+        svg("rect", { x: c.x - 0.115, y: c.y + 0.06, width: 0.09, height: 0.16, rx: 0.02, fill: colours.edge })
+      );
+    }
+    layer.append(svg("ellipse", { cx: c.x + 0.02, cy: c.y + 0.23, rx: city ? 0.4 : 0.27, ry: 0.075, class: "piece-shadow" }), group);
   }
 
   const robberHex = (map.tileHexStates || {})[board.robberTile];
