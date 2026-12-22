@@ -125,11 +125,14 @@
     .player-awards { min-height: 1.5rem; padding: 0 0.4rem 0.3rem; text-align: center; }
     .tag { display: inline-block; margin: 0 0.15rem; padding: 0 0.45rem; border-radius: 999px; font-size: 0.7rem; font-weight: 600; background: #ffd23f; color: #3a2c00; white-space: nowrap; }
 
-    .replay-top { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; margin-top: 0.8rem; align-items: stretch; }
+    /* The replay page is wider than the rest so the board can dominate. */
+    main:has(.replay) { max-width: 1500px; }
+    .replay-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 340px); gap: 1rem; margin-top: 0.8rem; align-items: stretch; }
     .replay-top section.card { margin-top: 0; }
     @media (max-width: 820px) { .replay-top { grid-template-columns: 1fr; } }
     .board-card { border-radius: 12px; padding: 0.4rem 0.4rem 0.6rem; background: #0b63a6; }
-    svg.board { display: block; width: 100%; height: auto; }
+    /* As large as the column allows, but never taller than the window. */
+    svg.board { display: block; width: 100%; height: auto; max-height: max(480px, calc(100vh - 9rem)); margin: 0 auto; }
     .foam { fill: #a9dcf2; stroke: #a9dcf2; stroke-width: 0.2; opacity: 0.9; }
     .ripple { fill: #3f8fcb; }
     .boat { fill: #b9814c; stroke: #5b371b; stroke-width: 0.035; stroke-linejoin: round; }
