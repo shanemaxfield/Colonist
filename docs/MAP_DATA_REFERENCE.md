@@ -8,7 +8,8 @@ Labeled breakdown of `initialLayout.mapState` (and related) from a real game dum
 
 - **Tile hexes** use **2D axial**: `(x, y)` only. Example: `"0": { "x": 0, "y": -2 }`.
 - **Corners** use `(x, y, z)` where `(x, y)` is a hex and `z` picks one of its corners: `z = 0` is the top corner of that hex, `z = 1` the bottom corner. A top corner also touches hexes `(x, y-1)` and `(x+1, y-1)`; a bottom corner also touches `(x, y+1)` and `(x-1, y+1)`. Checked against a real board (24 corners touch three hexes, 12 touch two, 18 touch one). See `lib/board.js`.
-- **Edges** use `(x, y, z)` with `z` in 0-2, in the same hex-plus-slot style. Which side each `z` means is not confirmed yet.
+- **Edges** use `(x, y, z)` where `(x, y)` is a hex and `z` picks one of its sides: `z = 0` is the north-west side, `z = 1` the west side, `z = 2` the south-west side. Checked against recorded games: it is the only layout under which every road connects to its owner's settlement or road. See `lib/board.js`.
+- **Port types**: `1` is a 3:1 port; `2`-`6` are 2:1 ports for wood, brick, sheep, wheat, ore (the resource number plus one).
 
 ---
 
@@ -47,18 +48,16 @@ From your dump: tile `"11"` has `type: 5`, `diceNumber: 8` (ore, 8); tile `"1"` 
 | `type`  | Port trade type (number). See **Port type enum** below. |
 | `owner` | Optional; if present, may indicate which player’s port or a special flag. |
 
-### Port type enum (inferred)
-
-Numeric port types in the dump are 1–6. Likely mapping:
+### Port type enum
 
 - **1** = 3:1 generic
-- **2** = 2:1 brick
-- **3** = 2:1 wool/sheep
-- **4** = 2:1 grain/wheat
-- **5** = 2:1 lumber/wood
-- **6** = 2:1 ore  
+- **2** = 2:1 wood
+- **3** = 2:1 brick
+- **4** = 2:1 sheep
+- **5** = 2:1 wheat
+- **6** = 2:1 ore
 
-(Exact 2:1 order may vary; you can confirm by comparing to a known board in-game.)
+`owner` is set once a player has built on the port. Checked against a recorded game: the owner of a type 6 port had a 2:1 bank ratio for ore.
 
 ---
 

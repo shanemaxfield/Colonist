@@ -7,9 +7,12 @@
 //   #/resources/<name>         games ranked by one resource
 //   #/games                    every recorded game
 //   #/game/<key>               one game
+//   #/game/<key>/replay        step-through replay of one game
 
 import { listGames, getEvents, saveSummary, deleteGame, importGame } from "./lib/db.js";
 import { summarizeGame, SUMMARY_VERSION } from "./lib/summarize.js";
+import { buildReplay } from "./lib/replay.js";
+import { createReplayView } from "./replay-view.js";
 import {
   DIMENSIONS,
   RESOURCE_NAMES,
@@ -435,11 +438,39 @@ function gameView(game) {
       "div",
       {},
       pageHead(title, started),
+      h("p", { style: "margin-top:0.75rem" }, h("a", { class: "button", href: href("game", game.key, "replay") }, "Watch replay")),
       tiles,
       h("div", { class: "columns" }, startCard, resourceCard),
       h("section", { class: "card" }, h("h3", {}, "Players"), players),
       footer
     ),
+  };
+}
+
+function replayView(game) {
+  const title = "Game " + (game.settingsId || game.key);
+  const holder = h("div", {}, h("p", { class: "muted", style: "margin-top:1rem" }, "Loading replay…"));
+  let view = null;
+  let left = false;
+
+  getEvents(game.key).then((events) => {
+    if (left) return;
+    const replay = buildReplay(events);
+    if (!replay) {
+      holder.replaceChildren(h("p", { class: "muted", style: "margin-top:1rem" }, "This recording has no full snapshot of the game, so it cannot be replayed."));
+      return;
+    }
+    view = createReplayView(replay);
+    holder.replaceChildren(view.node);
+  });
+
+  return {
+    crumbs: [["All games", href("games")], [title, href("game", game.key)], ["Replay", null]],
+    content: h("div", {}, pageHead("Replay: " + title, new Date(game.startedAt).toLocaleString()), holder),
+    leave() {
+      left = true;
+      if (view) view.destroy();
+    },
   };
 }
 
@@ -464,15 +495,20 @@ function resolve() {
   if (parts[0] === "resources" && parts.length === 1) return resourcesView();
   if (parts[0] === "resources" && RESOURCE_NAMES.includes(parts[1])) return resourceView(parts[1]);
   if (parts[0] === "games" && parts.length === 1) return allGamesView();
-  if (parts[0] === "game") {
+  if (parts[0] === "game" && parts.length <= 3) {
     const game = games.find((candidate) => candidate.key === parts[1]);
-    return game ? gameView(game) : notFoundView();
+    if (!game || (parts.length === 3 && parts[2] !== "replay")) return notFoundView();
+    return parts.length === 3 ? replayView(game) : gameView(game);
   }
   return notFoundView();
 }
 
+let leaveCurrent = null; // cleanup for the view being replaced
+
 function draw() {
-  const { crumbs, content } = resolve();
+  if (leaveCurrent) leaveCurrent();
+  const { crumbs, content, leave } = resolve();
+  leaveCurrent = leave || null;
 
   const trail = document.getElementById("crumbs");
   trail.replaceChildren();

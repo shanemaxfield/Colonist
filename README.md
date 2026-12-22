@@ -47,6 +47,12 @@ Widgets:
 
 A game page shows the result, award, length, starting settlements, resources collected and players, with **Export** (raw message log as JSON) and **Delete**.
 
+### Replay
+
+**Watch replay** on a game page steps through the game: a drawn board (hexes, numbers, ports, robber, roads, settlements and cities), a scoreboard (victory points, cards, development cards, knights, road length, awards), and an event log. Step with the buttons, the slider, the arrow keys, or by clicking a log line; space plays and pauses. Pieces placed in the current step are highlighted.
+
+Opponents' cards are hidden by the server, so only their counts are shown; your own hand is shown in full. A game joined part-way replays from the point recording began.
+
 To add a widget, add an entry to `DIMENSIONS` in `lib/stats.js`; the breakdown, group and dashboard views are generated from it.
 
 **Export all data** downloads every recorded game. **Import data** loads an export file back in, skipping games that are already recorded; use the pair to back up your data or move it to another browser.
@@ -77,6 +83,7 @@ npm test
 ```
 manifest.json              — Chrome extension manifest (V3)
 stats.html, stats.js       — Stats page
+replay-view.js             — Replay board, controls and event log
 scripts/
   interceptor.js           — WebSocket patch + MessagePack decoding (page world)
   relay.js                 — Forwards captured messages to the service worker
@@ -85,6 +92,7 @@ lib/
   db.js                    — IndexedDB storage (games + events)
   board.js                 — Board geometry (which hexes touch a corner)
   summarize.js             — Raw message log -> per-game summary
+  replay.js                — Raw message log -> replay steps and scoreboard
   stats.js                 — Per-game summaries -> all-time stats
   msgpack.min.js           — Bundled @msgpack/msgpack for browser use
 test/                      — Node tests (run against recorded games in test/fixtures)
