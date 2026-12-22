@@ -184,6 +184,25 @@
     .hexes { display: flex; flex-wrap: wrap; gap: 0.4rem; }
     .hex { border-radius: 8px; padding: 0.15rem 0.65rem; font-size: 0.88rem; font-weight: 700; color: #fff; background: var(--tone, #b9a36b); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); border-bottom: 3px solid rgba(0, 0, 0, 0.2); }
     .dot { display: inline-block; width: 0.7rem; height: 0.8rem; margin-right: 0.45rem; vertical-align: -0.05rem; background: var(--tone, var(--muted)); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+    /* Picture labels */
+    .pics { display: inline-flex; align-items: center; gap: 0.25rem; flex-wrap: wrap; vertical-align: middle; }
+    .pics.pair { gap: 0.15rem; margin-right: 0.5rem; }
+    .pic-text { margin-left: 0.25rem; font-weight: 600; }
+    .rtile { display: inline-flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem; border-radius: 7px; background: var(--tone, #cdb984); border: 2px solid rgba(0, 0, 0, 0.28); border-bottom-width: 3px; position: relative; }
+    .rtile .res-icon { width: 1.3rem; }
+    .rtile.missing { filter: grayscale(0.25); }
+    .rtile.missing::after { content: ""; position: absolute; inset: -3px; background: linear-gradient(to top right, transparent 44%, var(--bad) 44%, var(--bad) 56%, transparent 56%); border-radius: 7px; }
+    .ntoken { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem; border-radius: 7px; background: #f1eee2; color: #0f3d1d; border: 2px solid rgba(0, 0, 0, 0.28); border-bottom-width: 3px; line-height: 1; }
+    .ntoken b { font-size: 0.85rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+    .ntoken .dots { display: flex; gap: 1px; height: 3px; margin-top: 1px; }
+    .ntoken .dots i { width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
+    .ntoken.hot { color: #c5161d; }
+    .pip-hex { width: 0.85rem; height: 0.95rem; background: var(--line); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+    .pip-hex.on { background: var(--gold); }
+    .award-icon { width: 1.5rem; height: 1.5rem; padding: 2px; border-radius: 7px; background: var(--sea-2); stroke: #fff; fill: #fff; }
+    .award-icon.army { background: var(--bad); }
+    .group-pic { margin-top: 0.6rem; }
+    .group-pic .rtile, .group-pic .ntoken { transform: scale(1.25); margin: 0.2rem 0.3rem; }
     .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; }
     .columns section.card { margin-top: 1rem; }
 

@@ -12,7 +12,7 @@
 import { listGames, getEvents, saveSummary, deleteGame, importGame } from "./lib/db.js";
 import { summarizeGame, SUMMARY_VERSION } from "./lib/summarize.js";
 import { buildReplay } from "./lib/replay.js";
-import { createReplayView } from "./replay-view.js";
+import { createReplayView, iconPicture, svg } from "./replay-view.js";
 import {
   DIMENSIONS,
   RESOURCE_NAMES,
@@ -64,6 +64,64 @@ function resultPill(summary) {
 // A resource name with a small hex in its colour.
 function resourceLabel(name) {
   return h("span", { class: "cap" }, h("span", { class: "dot tone-" + name }), name);
+}
+
+// ---------- Picture labels ----------
+// Group values are shown as pictures; the plain wording stays as a tooltip
+// and screen-reader label.
+
+// One resource as a small coloured tile. `missing` strikes it out.
+function resourceTile(name, missing) {
+  return h("span", { class: "rtile tone-" + name + (missing ? " missing" : ""), title: (missing ? "No " : "") + name }, iconPicture(name));
+}
+
+// A dice-number token with its probability dots, as on the board.
+function numberToken(number) {
+  const hot = number === 6 || number === 8;
+  const dots = h("span", { class: "dots" });
+  for (let i = 0; i < 6 - Math.abs(7 - number); i++) dots.append(h("i"));
+  return h("span", { class: "ntoken" + (hot ? " hot" : ""), title: String(number) }, h("b", {}, String(number)), dots);
+}
+
+function awardIcon(kind) {
+  const road = kind === "road";
+  return svg("svg", { viewBox: "0 0 24 24", class: "award-icon " + kind, "aria-hidden": "true" },
+    road
+      ? svg("path", { d: "M3 19 L10 8 L14 14 L21 4", fill: "none", "stroke-width": 4, "stroke-linecap": "round", "stroke-linejoin": "round" })
+      : svg("path", { d: "M19 3 L21 5 L11 15 L9 13 Z M7 12 L12 17 M6 18 L9 15 M5 19 L6 18", "stroke-width": 2.4, "stroke-linecap": "round", "stroke-linejoin": "round" }));
+}
+
+const pictures = (label, ...nodes) => h("span", { class: "pics", role: "img", "aria-label": label }, ...nodes);
+
+// "brick, sheep, wheat x2" -> ["brick", "sheep", "wheat", "wheat"]
+function expandResources(pattern) {
+  const list = [];
+  for (const part of pattern.split(", ")) {
+    const [name, times] = part.split(" x");
+    for (let i = 0; i < (Number(times) || 1); i++) list.push(name);
+  }
+  return list.filter((name) => RESOURCE_NAMES.includes(name));
+}
+
+// The picture for one group of a dimension, or its plain label if it has none.
+function groupPicture(dimensionId, value, label) {
+  if (dimensionId === "distinct") {
+    const count = Number(value);
+    const pips = RESOURCE_NAMES.map((_, i) => h("span", { class: "pip-hex" + (i < count ? " on" : "") }));
+    return pictures(label, ...pips, h("span", { class: "pic-text" }, label));
+  }
+  if (dimensionId === "missing") {
+    if (value === "none") return pictures(label, h("span", { class: "pic-text" }, "✓ All five"));
+    return pictures(label, ...value.split(", ").map((name) => resourceTile(name, true)), h("span", { class: "pic-text" }, label));
+  }
+  if (dimensionId === "numbers" && value) return pictures(label, ...value.split("-").map((n) => numberToken(Number(n))));
+  if (dimensionId === "start-resources" && value) return pictures(label, ...expandResources(value).map((name) => resourceTile(name)));
+  if (dimensionId === "award") {
+    const icons = value === "both" ? [awardIcon("road"), awardIcon("army")] : value === "road" || value === "army" ? [awardIcon(value)] : [];
+    return pictures(label, ...icons, h("span", { class: "pic-text" }, label));
+  }
+  if (dimensionId === "result") return h("span", { class: "pill " + ({ won: "won", lost: "lost" }[value] || "open") }, label);
+  return label;
 }
 
 // Ribbon colours for the dashboard widgets, in order.
@@ -154,8 +212,8 @@ function gamesTable(list, extra) {
     const cells = [h("td", {}, opponents || "–")];
     if (extra) cells.push(h("td", { class: "num" }, String(extra.value(game))));
     cells.push(
-      h("td", {}, start ? start.numberPattern : "Unknown"),
-      h("td", {}, start ? start.resourcePattern : "Unknown"),
+      h("td", {}, start ? groupPicture("numbers", start.numberPattern, start.numberPattern) : h("span", { class: "muted" }, "Not recorded")),
+      h("td", {}, start ? groupPicture("start-resources", start.resourcePattern, start.resourcePattern) : h("span", { class: "muted" }, "Not recorded")),
       h("td", {}, resultPill(summary))
     );
     body.append(linkRow(href("game", game.key), new Date(game.startedAt).toLocaleString(), ...cells));
@@ -225,7 +283,7 @@ function dashboardView() {
     if (rows.length === 0) list.append(h("li", { class: "muted" }, "No data yet"));
     for (const row of rows.slice(0, 4)) {
       list.append(
-        h("li", { class: "row" }, h("span", {}, row.label), h("span", { class: "count" }, plural(row.games.length, "game")))
+        h("li", { class: "row" }, h("span", {}, groupPicture(dimension.id, row.value, row.label)), h("span", { class: "count" }, plural(row.games.length, "game")))
       );
     }
     const more = rows.length > 4 ? "View all " + rows.length : "View breakdown";
@@ -256,7 +314,7 @@ function dimensionView(dimension) {
     body.append(
       linkRow(
         href("d", dimension.id, row.value),
-        row.label,
+        groupPicture(dimension.id, row.value, row.label),
         h("td", { class: "bar-cell" }, bar(row.games.length / most)),
         h("td", { class: "num" }, String(row.games.length)),
         h("td", { class: "num" }, String(row.wins)),
@@ -300,7 +358,8 @@ function groupView(dimension, value) {
     content: h(
       "div",
       {},
-      pageHead(dimension.title + ": " + label, recordLine(list)),
+      pageHead(dimension.title, recordLine(list)),
+      h("p", { class: "group-pic" }, groupPicture(dimension.id, value, label)),
       h("section", { class: "card" }, gamesTable(list))
     ),
   };
@@ -416,11 +475,11 @@ function gameView(game) {
     summary.start.settlements.forEach((settlement, index) => {
       const hexes = h("div", { class: "hexes" });
       for (const hex of settlement.hexes) {
-        hexes.append(h("span", { class: "hex cap tone-" + hex.resource }, hex.resource + (hex.number ? " " + hex.number : "")));
+        hexes.append(h("span", { class: "pics pair", title: hex.resource + (hex.number ? " " + hex.number : "") }, resourceTile(hex.resource), hex.number ? numberToken(hex.number) : null));
       }
       startCard.append(h("p", { class: "muted", style: index ? "margin-top:0.75rem" : "" }, index === 0 ? "First" : "Second"), hexes);
     });
-    startCard.append(h("p", { class: "muted note" }, summary.start.distinctResources + " of 5 resources · numbers " + summary.start.numberPattern));
+    startCard.append(h("p", { class: "muted note" }, summary.start.distinctResources + " of 5 resources"));
   } else {
     startCard.append(h("p", { class: "muted" }, "Not recorded: tracking began after the opening placements."));
   }

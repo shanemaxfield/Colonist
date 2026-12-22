@@ -42,7 +42,7 @@ function shade(hex, amount) {
   return "#" + [1, 3, 5].map((i) => part(i).toString(16).padStart(2, "0")).join("");
 }
 
-function svg(tag, attrs, ...children) {
+export function svg(tag, attrs, ...children) {
   const node = document.createElementNS(SVG_NS, tag);
   for (const [name, value] of Object.entries(attrs || {})) node.setAttribute(name, value);
   node.append(...children);
@@ -183,7 +183,7 @@ function icon(name, x, y, scale) {
 }
 
 // A small standalone picture of a resource, for cards outside the board.
-function iconPicture(name) {
+export function iconPicture(name) {
   return svg("svg", { viewBox: "-0.45 -0.36 0.9 0.72", class: "res-icon", "aria-hidden": "true" }, icon(name, 0, 0, 1));
 }
 
