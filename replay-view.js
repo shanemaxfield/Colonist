@@ -342,7 +342,8 @@ function drawPieces(layer, map, step, board) {
     if (changedEdges.has(Number(index))) layer.append(svg("line", { ...line, class: "new-road" }));
     layer.append(
       svg("line", { ...line, class: "road-edge", stroke: colours.edge }),
-      svg("line", { ...line, class: "road", stroke: colours.fill })
+      svg("line", { ...line, class: "road", stroke: colours.fill }),
+      svg("line", { ...line, class: "road-shine", stroke: shade(colours.fill, 0.3) })
     );
   }
 
@@ -357,26 +358,28 @@ function drawPieces(layer, map, step, board) {
     const face = (pairs, fill) =>
       poly(pairs.map(([x, y]) => [(c.x + x).toFixed(3), (c.y + y).toFixed(3)]), { fill, stroke: colours.edge, class: "building" });
     const group = svg("g", {}, svg("title", {}, city ? "City" : "Settlement"));
-    // The house is seen corner-on: a lit left half and a shaded right half
-    // under a peaked roof, with a small door at the foot of the middle ridge.
-    const house = (dx) => [
-      face([[dx - 0.29, 0.2], [dx - 0.29, -0.06], [dx, -0.34], [dx, 0.28]], light),
-      face([[dx, 0.28], [dx, -0.34], [dx + 0.29, -0.06], [dx + 0.29, 0.2]], colours.fill),
-      face([[dx - 0.29, 0.2], [dx - 0.29, 0.06], [dx, 0.13], [dx, 0.28]], colours.fill),
-      face([[dx, 0.28], [dx, 0.13], [dx + 0.29, 0.06], [dx + 0.29, 0.2]], dark),
-      svg("path", { d: `M ${c.x + dx - 0.04} ${c.y + 0.27} v -0.07 a 0.04 0.04 0 0 1 0.08 0 v 0.07 Z`, fill: colours.edge }),
-    ];
+    // A barn-shaped house: two roof planes meeting at a ridge, above a
+    // gabled front wall with a door at its foot.
+    const slot = (x, y, w, hgt) =>
+      svg("path", { d: `M ${c.x + x - w / 2} ${c.y + y} v ${-hgt} a ${w / 2} ${w / 2} 0 0 1 ${w} 0 v ${hgt} Z`, fill: colours.edge });
+    const house = (dx, window) => [
+      face([[dx - 0.27, 0.1], [dx, -0.03], [dx + 0.27, 0.1], [dx + 0.25, 0.25], [dx, 0.3], [dx - 0.25, 0.25]], dark),
+      face([[dx, -0.37], [dx - 0.31, -0.1], [dx - 0.27, 0.1], [dx, -0.03]], light),
+      face([[dx, -0.37], [dx + 0.31, -0.1], [dx + 0.27, 0.1], [dx, -0.03]], colours.fill),
+      slot(dx, 0.29, 0.07, 0.07),
+      window ? slot(dx, 0.13, 0.045, 0.035) : null,
+    ].filter(Boolean);
     if (city) {
-      // A low wing with two windows, attached to the right of the house.
+      // A low flat-roofed wing with two slits, attached on the right.
       group.append(
-        face([[0.05, 0.26], [0.05, 0.04], [0.5, 0.04], [0.5, 0.26]], dark),
-        face([[0.05, 0.04], [0.12, -0.06], [0.52, -0.06], [0.5, 0.04]], colours.fill),
-        svg("rect", { x: c.x + 0.27, y: c.y + 0.11, width: 0.065, height: 0.055, fill: colours.edge }),
-        svg("rect", { x: c.x + 0.38, y: c.y + 0.11, width: 0.065, height: 0.055, fill: colours.edge }),
-        ...house(-0.12)
+        face([[0.08, 0.28], [0.08, 0.04], [0.56, 0.04], [0.56, 0.19], [0.47, 0.28]], dark),
+        face([[0.08, 0.04], [0.14, -0.09], [0.53, -0.09], [0.56, 0.04]], colours.fill),
+        svg("line", { x1: c.x + 0.36, y1: c.y + 0.2, x2: c.x + 0.39, y2: c.y + 0.15, class: "slit", stroke: colours.edge }),
+        svg("line", { x1: c.x + 0.43, y1: c.y + 0.2, x2: c.x + 0.46, y2: c.y + 0.15, class: "slit", stroke: colours.edge }),
+        ...house(-0.12, true)
       );
     } else {
-      group.append(...house(0));
+      group.append(...house(0, false));
     }
     layer.append(group);
   }
