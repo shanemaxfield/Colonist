@@ -6,14 +6,14 @@ import { scoreboard } from "./lib/replay.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const HEX_FILL = {
-  desert: "#e9d7a0",
-  wood: "#4f9f43",
-  brick: "#dc7440",
-  sheep: "#a5d961",
-  wheat: "#f3c531",
-  ore: "#a3acb6",
+  desert: "#d2c690",
+  wood: "#1f9a3c",
+  brick: "#e2652d",
+  sheep: "#8fc021",
+  wheat: "#f0b92d",
+  ore: "#abacab",
 };
-const SAND = "#f4e3b5";
+const SAND = "#e9c98c";
 // colonist.io player colour numbers. Unlisted numbers get a spare colour.
 const PLAYER_PAINT = {
   1: { fill: "#e03a30", edge: "#7d1712" },
@@ -135,41 +135,41 @@ function wheatStalk(dx, lean) {
   return parts;
 }
 
+function tuft(x, y, colour) {
+  return svg("path", {
+    d: `M ${x - 0.07} ${y} l 0.035 -0.09 l 0.03 0.06 l 0.035 -0.1 l 0.04 0.13 Z`,
+    fill: colour, opacity: 0.55,
+  });
+}
+
+function pebble(x, y, colour) {
+  return svg("ellipse", { cx: x, cy: y, rx: 0.06, ry: 0.035, fill: colour, opacity: 0.6 });
+}
+
 const ICONS = {
-  wood: () => [
-    ...tree(-0.2, -0.1, 0.8, true), ...tree(0.2, -0.1, 0.8, true),
-    ...tree(-0.4, 0.04), ...tree(0.4, 0.04), ...tree(0, 0.06, 1.1),
+  wood: () => [tuft(-0.42, 0.26, "#0c5c22"), tuft(0.42, 0.26, "#0c5c22"), ...tree(0, 0.0, 1.25)],
+  brick: () => [
+    pebble(-0.46, 0.22, "#8d3411"), pebble(0.46, 0.2, "#8d3411"),
+    ...brickRow(-0.27, 0.1, 2), ...brickRow(-0.4, -0.06, 3), ...brickRow(-0.27, -0.22, 2),
   ],
-  brick: () => [...brickRow(-0.4, 0.13, 3), ...brickRow(-0.265, -0.03, 2), ...brickRow(-0.13, -0.19, 1)],
-  sheep: () => [
-    ...[[-0.5, 0.26], [0.0, 0.3], [0.46, 0.24]].map(([x, y]) =>
-      svg("path", { d: `M ${x - 0.06} ${y} l 0.03 -0.09 l 0.03 0.07 l 0.03 -0.1 l 0.03 0.12 Z`, fill: "#5aa332", stroke: "#3c7a1f", "stroke-width": 0.012, "stroke-linejoin": "round" })
-    ),
-    ...sheepShape(0.22, -0.08, 0.72),
-    ...sheepShape(-0.2, 0.06, 1),
-  ],
+  sheep: () => [tuft(-0.46, 0.26, "#4d7d0c"), tuft(0.5, 0.26, "#4d7d0c"), ...sheepShape(-0.03, 0.02, 1.2)],
   wheat: () => [
-    ...wheatStalk(-0.0, -0.9), ...wheatStalk(0.0, 0.9), ...wheatStalk(0.0, -0.45), ...wheatStalk(0.0, 0.45), ...wheatStalk(0, 0),
-    svg("rect", { x: -0.07, y: 0.17, width: 0.14, height: 0.06, rx: 0.02, fill: "#c2452d", stroke: "#6e2212", "stroke-width": 0.016 }),
+    tuft(-0.42, 0.28, "#b07d0d"), tuft(0.42, 0.28, "#b07d0d"),
+    ...wheatStalk(0, -0.5), ...wheatStalk(0, 0.5), ...wheatStalk(0, 0),
   ],
   ore: () => {
-    const edge = { stroke: "#3a424b", "stroke-width": 0.026, "stroke-linejoin": "round" };
+    const rock = (cx, cy, rx, ry) => svg("ellipse", { cx, cy, rx, ry, fill: "#f1f2f3", stroke: "#6d7177", "stroke-width": 0.028 });
     return [
-      poly([[-0.56, 0.28], [-0.3, -0.12], [-0.14, 0.06], [-0.02, 0.28]], { fill: "#8d97a2", ...edge }),
-      poly([[-0.34, 0.28], [-0.02, -0.3], [0.2, 0.02], [0.34, 0.28]], { fill: "#c3ccd5", ...edge }),
-      poly([[-0.02, -0.3], [0.2, 0.02], [0.34, 0.28], [0.08, 0.28], [0.02, 0.0]], { fill: "#9da7b2", ...edge }),
-      poly([[-0.02, -0.3], [-0.115, -0.13], [-0.05, -0.16], [0.0, -0.09], [0.05, -0.15], [0.085, -0.15]], { fill: "#ffffff", ...edge, "stroke-width": 0.018 }),
-      poly([[0.16, 0.28], [0.36, -0.04], [0.56, 0.28]], { fill: "#aab4be", ...edge }),
-      poly([[0.36, -0.04], [0.56, 0.28], [0.4, 0.28]], { fill: "#858f9a", ...edge }),
+      pebble(-0.46, 0.22, "#6d7177"), pebble(0.46, 0.2, "#6d7177"),
+      rock(0.0, -0.12, 0.16, 0.11), rock(-0.17, 0.06, 0.17, 0.115), rock(0.15, 0.08, 0.17, 0.115), rock(0.34, -0.05, 0.085, 0.06),
     ];
   },
   desert: () => {
-    const arm = { fill: "none", stroke: "#4c9a47", "stroke-width": 0.085, "stroke-linecap": "round", "stroke-linejoin": "round" };
-    const rim = { ...arm, stroke: "#2c6a2a", "stroke-width": 0.125 };
+    const arm = { fill: "none", stroke: "#7f9a52", "stroke-width": 0.085, "stroke-linecap": "round", "stroke-linejoin": "round" };
+    const rim = { ...arm, stroke: "#4b6328" };
     const body = ["M 0 0.26 V -0.26", "M 0 0.06 H -0.17 V -0.08", "M 0 -0.02 H 0.17 V -0.17"];
     return [
-      svg("path", { d: "M -0.55 0.3 Q -0.3 0.14 -0.05 0.3 Z", fill: "#dcc37f", stroke: "#b89a52", "stroke-width": 0.018 }),
-      svg("path", { d: "M 0.0 0.32 Q 0.3 0.12 0.58 0.32 Z", fill: "#dcc37f", stroke: "#b89a52", "stroke-width": 0.018 }),
+      pebble(0.42, 0.24, "#8c7d45"), pebble(-0.4, 0.26, "#8c7d45"),
       ...body.map((d, i) => svg("path", { d, ...rim, "stroke-width": i === 0 ? 0.15 : 0.125 })),
       ...body.map((d, i) => svg("path", { d, ...arm, "stroke-width": i === 0 ? 0.11 : 0.085 })),
     ];
@@ -202,11 +202,31 @@ function portPlace(port) {
   const [a, b] = edgePoints(port);
   const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
   const length = Math.hypot(mid.x, mid.y) || 1;
-  return { a, b, label: { x: mid.x + (mid.x / length) * 0.95, y: mid.y + (mid.y / length) * 0.95 } };
+  const out = { x: mid.x / length, y: mid.y / length };
+  return { a, b, out, label: { x: mid.x + out.x * 1.12, y: mid.y + out.y * 1.12 } };
 }
 
 function pips(number) {
   return 6 - Math.abs(7 - number);
+}
+
+// A port marker: a banner showing the resource and rate, standing in a boat.
+function portMarker(place) {
+  const resource = RESOURCES[place.port.type - 1]; // type 1 is the 3:1 port
+  const general = place.port.type === 1 || !resource;
+  const { x, y } = place.label;
+  const w = 0.27; // half width of the banner
+  const top = y - 0.42, split = y - 0.02, bottom = y + 0.3;
+  const group = svg("g", {}, svg("title", {}, general ? "3:1 port" : "2:1 " + resource + " port"));
+  group.append(
+    svg("ellipse", { cx: x, cy: bottom + 0.1, rx: 0.42, ry: 0.1, class: "ripple" }),
+    svg("path", { d: `M ${x - 0.4} ${bottom - 0.06} Q ${x} ${bottom + 0.12} ${x + 0.4} ${bottom - 0.06} L ${x + 0.33} ${bottom + 0.1} Q ${x} ${bottom + 0.2} ${x - 0.33} ${bottom + 0.1} Z`, class: "boat" }),
+    svg("path", { d: `M ${x - w} ${bottom} V ${top + 0.1} Q ${x - w} ${top} ${x - w + 0.1} ${top} H ${x + w - 0.1} Q ${x + w} ${top} ${x + w} ${top + 0.1} V ${bottom} Z`, class: "banner" }),
+    svg("path", { d: `M ${x - w} ${split} V ${top + 0.1} Q ${x - w} ${top} ${x - w + 0.1} ${top} H ${x + w - 0.1} Q ${x + w} ${top} ${x + w} ${top + 0.1} V ${split} Z`, fill: general ? "#2f6fe0" : HEX_FILL[resource], class: "banner-top" }),
+    general ? svg("text", { x, y: y - 0.22, class: "port-any" }, "?") : icon(resource, x, y - 0.22, 0.42),
+    svg("text", { x, y: y + 0.14, class: "port-text" }, general ? "3:1" : "2:1")
+  );
+  return group;
 }
 
 function buildBoard(map) {
@@ -218,8 +238,8 @@ function buildBoard(map) {
     minX = Math.min(minX, p.x - pad); maxX = Math.max(maxX, p.x + pad);
     minY = Math.min(minY, p.y - pad); maxY = Math.max(maxY, p.y + pad);
   };
-  for (const hex of hexes) for (const p of hexOutline(hexCenter(hex), 1.36)) grow(p, 0.1);
-  for (const place of ports) grow(place.label, 0.5);
+  for (const hex of hexes) for (const p of hexOutline(hexCenter(hex), 1.3)) grow(p, 0.1);
+  for (const place of ports) grow(place.label, 0.6);
 
   const root = svg("svg", {
     viewBox: [minX, minY, maxX - minX, maxY - minY].map((n) => n.toFixed(3)).join(" "),
@@ -228,67 +248,62 @@ function buildBoard(map) {
     "aria-label": "Game board",
   });
 
-  // One soft gradient per terrain: lighter in the middle, darker at the rim.
+  // A slight lift toward the middle of each tile keeps the flat colours from looking dead.
   const defs = svg("defs", {});
   for (const [name, colour] of Object.entries(HEX_FILL)) {
     defs.append(
-      svg("radialGradient", { id: "tile-" + name, cx: "50%", cy: "38%", r: "75%" },
-        svg("stop", { offset: "0%", "stop-color": shade(colour, 0.22) }),
-        svg("stop", { offset: "62%", "stop-color": colour }),
-        svg("stop", { offset: "100%", "stop-color": shade(colour, -0.16) }))
+      svg("radialGradient", { id: "tile-" + name, cx: "50%", cy: "45%", r: "70%" },
+        svg("stop", { offset: "0%", "stop-color": shade(colour, 0.1) }),
+        svg("stop", { offset: "100%", "stop-color": colour }))
     );
   }
   root.append(defs);
 
-  // Shallows, then beach, then tiles.
-  for (const hex of hexes) root.append(svg("polygon", { points: points(hexOutline(hexCenter(hex), 1.36)), class: "shallows" }));
-  for (const hex of hexes) root.append(svg("polygon", { points: points(hexOutline(hexCenter(hex), 1.2)), fill: SAND, stroke: SAND, "stroke-width": 0.08, "stroke-linejoin": "round" }));
+  // Foam, then beach, then tiles.
+  const rounded = { "stroke-linejoin": "round" };
+  for (const hex of hexes) root.append(svg("polygon", { points: points(hexOutline(hexCenter(hex), 1.2)), class: "foam", ...rounded }));
+  for (const hex of hexes) root.append(svg("polygon", { points: points(hexOutline(hexCenter(hex), 1.1)), fill: SAND, stroke: SAND, "stroke-width": 0.16, ...rounded }));
 
-  // Piers under the port badges.
+  // Piers run from each port's two corners out to its boat.
   for (const place of ports) {
     for (const end of [place.a, place.b]) {
-      const line = { x1: place.label.x, y1: place.label.y, x2: end.x, y2: end.y };
+      // Stop short of the boat so the pier meets its side.
+      const dx = place.label.x - end.x, dy = place.label.y + 0.3 - end.y;
+      const reach = 1 - 0.36 / Math.hypot(dx, dy);
+      const line = { x1: end.x, y1: end.y, x2: end.x + dx * reach, y2: end.y + dy * reach };
       root.append(svg("line", { ...line, class: "pier-edge" }), svg("line", { ...line, class: "pier" }));
     }
   }
 
   for (const hex of hexes) {
     const center = hexCenter(hex);
-    const resource = RESOURCES[hex.type] || "desert";
+    const resource = RESOURCES[hex.type] in HEX_FILL ? RESOURCES[hex.type] : "desert";
+    const colour = HEX_FILL[resource];
     root.append(
-      svg("polygon", { points: points(hexOutline(center, 0.93)), fill: `url(#tile-${resource in HEX_FILL ? resource : "desert"})`, stroke: shade(HEX_FILL[resource] || HEX_FILL.desert, -0.38), class: "hex-shape" },
+      svg("polygon", { points: points(hexOutline(center, 0.975)), fill: `url(#tile-${resource})`, stroke: shade(colour, -0.22), class: "hex-shape" },
         svg("title", {}, resource + (hex.diceNumber ? " " + hex.diceNumber : ""))),
-      svg("polygon", { points: points(hexOutline(center, 0.85)), class: "hex-inner" })
+      svg("polygon", { points: points(hexOutline(center, 0.9)), stroke: shade(colour, 0.32), class: "hex-inner" })
     );
     if (!hex.diceNumber) {
-      root.append(icon(resource, center.x, center.y - 0.05, 1.05));
+      root.append(icon(resource, center.x, center.y - 0.25, 0.8));
       continue;
     }
-    root.append(icon(resource, center.x, center.y - 0.36, 0.8));
+    root.append(icon(resource, center.x, center.y - 0.43, 0.72));
+
     const hot = hex.diceNumber === 6 || hex.diceNumber === 8;
-    const tokenY = center.y + 0.3;
+    const w = 0.6, hgt = 0.62, tx = center.x - w / 2, ty = center.y + 0.02;
     root.append(
-      svg("circle", { cx: center.x, cy: tokenY + 0.03, r: 0.31, class: "token-shadow" }),
-      svg("circle", { cx: center.x, cy: tokenY, r: 0.31, class: "token" }),
-      svg("text", { x: center.x, y: tokenY - 0.05, class: "token-text" + (hot ? " hot" : "") }, String(hex.diceNumber))
+      svg("rect", { x: tx, y: ty + 0.04, width: w, height: hgt, rx: 0.1, class: "token-shadow" }),
+      svg("rect", { x: tx, y: ty, width: w, height: hgt, rx: 0.1, class: "token" }),
+      svg("text", { x: center.x, y: ty + 0.27, class: "token-text" + (hot ? " hot" : "") }, String(hex.diceNumber))
     );
     const count = pips(hex.diceNumber);
     for (let i = 0; i < count; i++) {
-      root.append(svg("circle", { cx: center.x + (i - (count - 1) / 2) * 0.062, cy: tokenY + 0.17, r: 0.022, class: "pip" + (hot ? " hot" : "") }));
+      root.append(svg("circle", { cx: center.x + (i - (count - 1) / 2) * 0.075, cy: ty + 0.52, r: 0.026, class: "pip" + (hot ? " hot" : "") }));
     }
   }
 
-  for (const place of ports) {
-    const resource = RESOURCES[place.port.type - 1]; // type 1 is the 3:1 port
-    const general = place.port.type === 1 || !resource;
-    const { x, y } = place.label;
-    root.append(
-      svg("circle", { cx: x, cy: y + 0.03, r: 0.37, class: "token-shadow" }),
-      svg("circle", { cx: x, cy: y, r: 0.37, class: "port" }, svg("title", {}, general ? "3:1 port" : "2:1 " + resource + " port")),
-      general ? svg("text", { x, y: y - 0.1, class: "port-any" }, "?") : icon(resource, x, y - 0.1, 0.5),
-      svg("text", { x, y: y + 0.2, class: "port-text" }, general ? "3:1" : "2:1")
-    );
-  }
+  for (const place of ports) root.append(portMarker(place));
 
   const pieces = svg("g", {});
   root.append(pieces);
@@ -321,7 +336,7 @@ function drawPieces(layer, map, step, board) {
   for (const [index, edge] of Object.entries(map.tileEdgeStates || {})) {
     if (edge.owner === undefined) continue;
     const [a, b] = edgePoints(edge);
-    const inset = (from, to) => ({ x: from.x + (to.x - from.x) * 0.2, y: from.y + (to.y - from.y) * 0.2 });
+    const inset = (from, to) => ({ x: from.x + (to.x - from.x) * 0.12, y: from.y + (to.y - from.y) * 0.12 });
     const p = inset(a, b), q = inset(b, a);
     const line = { x1: p.x, y1: p.y, x2: q.x, y2: q.y };
     const colours = paint(edge.owner);
@@ -373,7 +388,7 @@ function drawPieces(layer, map, step, board) {
   const robberHex = (map.tileHexStates || {})[board.robberTile];
   if (robberHex) {
     const c = hexCenter(robberHex);
-    const x = c.x, y = c.y - 0.3;
+    const x = c.x - 0.42, y = c.y - 0.2;
     layer.append(
       svg("g", { class: "robber" },
         svg("title", {}, "Robber"),
