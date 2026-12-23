@@ -1,209 +1,109 @@
-// Interceptor: runs in the page's main world (injected by inject.js).
-// Patches WebSocket.prototype.send and onmessage to intercept colonist.io traffic.
-// Decodes MessagePack-encoded messages and dispatches game events to the content script.
+// Interceptor: runs in the page's main world (see manifest.json, world: MAIN).
+// Patches WebSocket to read colonist.io traffic, decodes the MessagePack
+// frames, and hands every message of the current game to the relay script.
+// It only reads; the game's own traffic is never changed.
 
 (function () {
   "use strict";
 
-  // ---------- GameUpdate enum (from colonist.io's SocketGameListen.ts) ----------
-  // These are the numeric action IDs we care about.
-  // Note: Action IDs may be wrapped in action 130, so we track both direct and wrapped IDs
-  const GameUpdate = {
-    BuildGame: 2,        // Also seen as 4 in wrapped messages
-    GameStateUpdated: 82, // Also seen as 91 in wrapped messages  
-    GameEndState: 111,
-    GivePlayerResourcesFromTile: 51,
-    // Additional IDs found in wrapped messages:
-    BuildGameWrapped: 4,      // BuildGame when wrapped in action 130
-    GameStateUpdatedWrapped: 91, // GameStateUpdated when wrapped in action 130
-  };
-
-  const ACTION_NAMES = {};
-  for (const [name, id] of Object.entries(GameUpdate)) {
-    ACTION_NAMES[id] = name;
-  }
+  // Game messages arrive as { id: "130", data: { type, payload } }.
+  const GAME_CHANNEL = "130";
+  const MSG_BUILD_GAME = 4; // full snapshot of the game
 
   // ---------- Logging helper ----------
+  // Verbose logs are off by default. Turn them on from the colonist.io console:
+  //   localStorage.setItem("colonistTrackerDebug", "1")
   const PREFIX = "[Colonist Tracker]";
+  let debug = false;
+  try {
+    debug = localStorage.getItem("colonistTrackerDebug") === "1";
+  } catch (e) {}
   function log(...args) {
-    console.log(PREFIX, ...args);
+    if (debug) console.log(PREFIX, ...args);
   }
 
   // ---------- MessagePack decode helper ----------
   function decodeMsgpack(data) {
-    // data may be ArrayBuffer, Uint8Array, or Blob
-    if (typeof MessagePack === "undefined") {
-      console.warn(PREFIX, "MessagePack library not loaded");
-      return null;
-    }
-
+    if (typeof MessagePack === "undefined") return null;
     try {
       let uint8;
       if (data instanceof ArrayBuffer) {
         uint8 = new Uint8Array(data);
-      } else if (data instanceof Uint8Array) {
-        uint8 = data;
       } else if (ArrayBuffer.isView(data)) {
         uint8 = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
       } else {
-        return null; // Can't decode non-binary (e.g. text frames)
+        return null;
       }
       return MessagePack.decode(uint8);
     } catch (e) {
-      // Not every binary frame is msgpack; silently ignore decode failures
-      return null;
+      return null; // not every binary frame is msgpack
     }
   }
 
-  // ---------- Dispatch helper ----------
-  function dispatchGameEvent(type, payload) {
-    log("Event:", type, payload);
-    window.dispatchEvent(
-      new CustomEvent("colonist-game-event", {
-        detail: { type, payload, timestamp: Date.now() },
-      })
-    );
+  // ---------- Current game ----------
+  let currentGame = null; // { key, settingsId }
+
+  function hashString(text) {
+    let hash = 5381;
+    for (let i = 0; i < text.length; i++) {
+      hash = ((hash << 5) + hash + text.charCodeAt(i)) >>> 0;
+    }
+    return hash.toString(36);
+  }
+
+  // Room ids can be reused, so a game is identified by its room id plus its
+  // board layout and seating. A reconnect to the same game gives the same key.
+  function gameKeyFor(payload) {
+    const settings = payload.gameSettings || {};
+    const state = payload.gameState || payload;
+    const hexes = (state.mapState && state.mapState.tileHexStates) || {};
+    const layout = Object.keys(hexes)
+      .sort((a, b) => a - b)
+      .map((index) => hexes[index].type + ":" + hexes[index].diceNumber)
+      .join(",");
+    const seating = JSON.stringify(payload.playOrder || null);
+    return (settings.id || "game") + "-" + hashString(layout + "|" + seating);
   }
 
   // ---------- Process a decoded message ----------
   function processMessage(decoded) {
-    if (!decoded || typeof decoded !== "object") return;
+    if (!decoded || typeof decoded !== "object" || Array.isArray(decoded)) return;
+    if (decoded.id === undefined || !decoded.data || typeof decoded.data !== "object") return;
 
-    // Colonist messages can be in different formats:
-    // 1. Arrays: [actionId, ...data]
-    // 2. Objects with action/type field: {action: id, data: {...}}
-    // 3. Objects with id field: {id: '133', data: {...}} (id is string)
-    let actionId, data;
+    // Other channels carry heartbeats, account details and notifications.
+    const channel = String(decoded.id);
+    if (channel !== GAME_CHANNEL) return;
+    const wrapped = decoded.data.type !== undefined && decoded.data.payload !== undefined;
+    const msgType = wrapped ? Number(decoded.data.type) : null;
+    const payload = wrapped ? decoded.data.payload : decoded.data;
 
-    if (Array.isArray(decoded)) {
-      actionId = decoded[0];
-      data = decoded.length === 2 ? decoded[1] : decoded.slice(1);
-    } else if (decoded.id !== undefined) {
-      // Handle {id: '133', data: {...}} format - convert string ID to number
-      actionId = typeof decoded.id === 'string' ? parseInt(decoded.id, 10) : decoded.id;
-      data = decoded.data || decoded;
-    } else if (decoded.action !== undefined) {
-      actionId = decoded.action;
-      data = decoded.data || decoded;
-    } else if (decoded.type !== undefined) {
-      actionId = decoded.type;
-      data = decoded.data || decoded;
-    } else {
-      // Log unknown structures for debugging (but don't spam)
-      if (Object.keys(decoded).length > 0) {
-        log("Unknown message structure:", Object.keys(decoded), decoded);
+    if (msgType === MSG_BUILD_GAME && payload && typeof payload === "object") {
+      const key = gameKeyFor(payload);
+      if (!currentGame || currentGame.key !== key) {
+        currentGame = {
+          key: key,
+          settingsId: (payload.gameSettings && payload.gameSettings.id) || null,
+        };
       }
-      return; // Unknown structure
+      console.log(PREFIX, "Tracking game", key);
     }
 
-    // Check if this is a wrapped message (action 130 with type/payload structure)
-    if (actionId === 130 && data && typeof data === 'object' && data.type !== undefined && data.payload !== undefined) {
-      // This is a wrapped message - try to process the inner payload
-      const innerType = data.type;
-      const innerPayload = data.payload;
-      
-      // Log wrapped messages for debugging
-      log("Wrapped message - outer actionId: 130, inner type:", innerType, "payload keys:", innerPayload && typeof innerPayload === 'object' ? Object.keys(innerPayload) : innerPayload);
-      
-      // Check if the inner type matches one of our tracked events
-      const innerActionId = typeof innerType === 'number' ? innerType : (typeof innerType === 'string' ? parseInt(innerType, 10) : null);
-      
-      // Map wrapped IDs to their corresponding tracked events
-      let mappedActionId = null;
-      if (innerActionId === 4) {
-        mappedActionId = GameUpdate.BuildGame; // BuildGame wrapped
-      } else if (innerActionId === 91) {
-        mappedActionId = GameUpdate.GameStateUpdated; // GameStateUpdated wrapped
-      } else if (ACTION_NAMES[innerActionId]) {
-        mappedActionId = innerActionId; // Direct match
-      }
-      
-      if (mappedActionId) {
-        log("Found tracked event inside wrapper! inner type:", innerActionId, "mapped to:", ACTION_NAMES[mappedActionId] || mappedActionId);
-        // Process the inner payload as if it were the main message
-        actionId = mappedActionId;
-        data = innerPayload;
-      } else {
-        // Not a tracked event, skip it
-        return;
-      }
-    }
+    if (!currentGame) return; // nothing to attach this message to yet
 
-    // Log all messages to see what we're receiving (but reduce spam for common untracked IDs)
-    if (ACTION_NAMES[actionId] || actionId === 2 || actionId === 51 || actionId === 82 || actionId === 111) {
-      log("Decoded message - actionId:", actionId, "type:", typeof actionId, "data keys:", data && typeof data === 'object' ? Object.keys(data) : data);
-    }
-
-    const name = ACTION_NAMES[actionId];
-    if (!name) {
-      // Only log untracked action IDs occasionally to avoid spam
-      if (actionId && (actionId === 2 || actionId === 51 || actionId === 82 || actionId === 111 || Math.random() < 0.01)) {
-        log("Untracked action ID:", actionId);
-      }
-      return; // Not a game event we track
-    }
-
-    switch (actionId) {
-      case GameUpdate.BuildGame:
-      case GameUpdate.BuildGameWrapped:
-        handleBuildGame(data);
-        break;
-      case GameUpdate.GameEndState:
-        handleGameEnd(data);
-        break;
-      case GameUpdate.GivePlayerResourcesFromTile:
-        handleResourcesFromTile(data);
-        break;
-      case GameUpdate.GameStateUpdated:
-      case GameUpdate.GameStateUpdatedWrapped:
-        handleGameStateUpdated(data);
-        break;
-    }
-  }
-
-  // ---------- Event handlers ----------
-
-  function handleBuildGame(data) {
-    // BuildGame (BuildGameConfigurations) contains the full initial state.
-    // Extract the pieces we care about.
-    const payload = {};
-
-    try {
-      const gs = data.gameState || data;
-      const ms = gs.mapState || {};
-
-      payload.gameSettings = data.gameSettings || null;
-      payload.playOrder = data.playOrder || null;
-      payload.playerColor = data.playerColor || null;
-      payload.playerUserStates = data.playerUserStates || null;
-
-      payload.mapState = {
-        tileHexStates: ms.tileHexStates || null,
-        portEdgeStates: ms.portEdgeStates || null,
-        tileCornerStates: ms.tileCornerStates || null,
-        tileEdgeStates: ms.tileEdgeStates || null,
-      };
-
-      payload.robberState = data.mechanicRobberState || gs.mechanicRobberState || null;
-      payload.playerStates = gs.playerStates || null;
-    } catch (e) {
-      log("Error extracting BuildGame data:", e);
-      payload.raw = data;
-    }
-
-    dispatchGameEvent("BuildGame", payload);
-  }
-
-  function handleGameEnd(data) {
-    dispatchGameEvent("GameEndState", data);
-  }
-
-  function handleResourcesFromTile(data) {
-    dispatchGameEvent("GivePlayerResourcesFromTile", data);
-  }
-
-  function handleGameStateUpdated(data) {
-    dispatchGameEvent("GameStateUpdated", data);
+    log("Message", channel, msgType, payload);
+    window.dispatchEvent(
+      new CustomEvent("colonist-game-event", {
+        detail: {
+          source: "colonist-tracker",
+          gameKey: currentGame.key,
+          settingsId: currentGame.settingsId,
+          t: Date.now(),
+          channel: channel,
+          msgType: msgType,
+          payload: payload,
+        },
+      })
+    );
   }
 
   // ---------- WebSocket patching ----------
@@ -212,7 +112,6 @@
   const OriginalWebSocket = window.WebSocket;
   log("Original WebSocket captured:", OriginalWebSocket);
   
-  const originalSend = OriginalWebSocket.prototype.send;
   const originalAddEventListener = OriginalWebSocket.prototype.addEventListener;
   
   // Check if WebSocket was already patched (shouldn't happen, but just in case)
@@ -295,23 +194,6 @@
       enumerable: true
     });
   }
-
-  // Patch send to observe outgoing messages (useful for debugging)
-  OriginalWebSocket.prototype.send = function (data) {
-    try {
-      if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
-        log("Outgoing message, size:", data.byteLength || data.length);
-        const decoded = decodeMsgpack(data);
-        if (decoded) {
-          processMessage(decoded);
-        }
-      }
-    } catch (e) {
-      log("Error processing outgoing message:", e);
-      // Never break the game
-    }
-    return originalSend.call(this, data);
-  };
 
   // Patch WebSocket constructor to intercept incoming messages
   // Use Object.defineProperty to make it non-configurable and ensure it sticks
@@ -413,7 +295,7 @@
     log("MessagePack library loaded successfully");
   }
 
-  log("WebSocket interceptor installed");
+  console.log(PREFIX, "WebSocket interceptor installed");
 
   // Check if any WebSockets already exist (in case they were created before our interceptor)
   // This is just for debugging - we can't intercept existing connections
