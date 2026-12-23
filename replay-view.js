@@ -5,7 +5,7 @@ import { hexCenter, cornerPoint, edgePoints, RESOURCES } from "./lib/board.js";
 import { scoreboard } from "./lib/replay.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
-const HEX_FILL = {
+export const HEX_FILL = {
   desert: "#d2c690",
   wood: "#1f9a3c",
   brick: "#e2652d",
@@ -176,7 +176,7 @@ const ICONS = {
   },
 };
 
-function icon(name, x, y, scale) {
+export function icon(name, x, y, scale) {
   const group = svg("g", { transform: `translate(${x.toFixed(3)} ${y.toFixed(3)}) scale(${scale})` });
   group.append(...(ICONS[name] || ICONS.desert)());
   return group;

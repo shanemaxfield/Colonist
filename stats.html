@@ -197,6 +197,20 @@
     .hexes { display: flex; flex-wrap: wrap; gap: 0.4rem; }
     .hex { border-radius: 8px; padding: 0.15rem 0.65rem; font-size: 0.88rem; font-weight: 700; color: #fff; background: var(--tone, #b9a36b); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.3); border-bottom: 3px solid rgba(0, 0, 0, 0.2); }
     .dot { display: inline-block; width: 0.7rem; height: 0.8rem; margin-right: 0.45rem; vertical-align: -0.05rem; background: var(--tone, var(--muted)); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+    /* Starting settlement clusters */
+    .clusters { display: inline-flex; align-items: center; gap: 0.5rem; vertical-align: middle; }
+    svg.cluster { width: 3.5rem; height: auto; flex: none; }
+    .cluster-hex { stroke: rgba(0, 0, 0, 0.35); stroke-width: 0.07; stroke-linejoin: round; }
+    .cluster-num { text-anchor: middle; dominant-baseline: central; font: 900 0.95px "Arial Black", system-ui, sans-serif; }
+    .cluster-num.small { font-size: 0.5px; }
+    .cluster-token { fill: #f1eee2; stroke: rgba(0, 0, 0, 0.3); stroke-width: 0.04; }
+    .cluster-spot { fill: #fff; stroke: #24303a; stroke-width: 0.09; }
+    .clusters.big { gap: 1.5rem; align-items: flex-end; }
+    .clusters.big svg.cluster { width: 8.5rem; }
+    .clusters figure { margin: 0; text-align: center; }
+    .group-pic svg.cluster { width: 6rem; }
+    td svg.cluster { width: 4.6rem; }
+
     /* Picture labels */
     .pics { display: inline-flex; align-items: center; gap: 0.25rem; flex-wrap: wrap; vertical-align: middle; }
     .pics.pair { gap: 0.15rem; margin-right: 0.5rem; }

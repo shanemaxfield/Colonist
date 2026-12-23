@@ -241,3 +241,14 @@ test("groups games by ports, desert and development cards played", () => {
   assert.deepEqual(values("dev-monopoly"), ["0:1", "3+:1"]);
   assert.equal(breakdown(games, findDimension("dev-monopoly")).excluded, 1);
 });
+
+test("keeps the start per settlement, with each hex's place around the corner", () => {
+  const games = JSON.parse(readFileSync(new URL("./fixtures/recorded-games.json", import.meta.url))).games;
+  const start = summarizeGame(games.find((game) => game.key.startsWith("brick4235")).events).start;
+  assert.equal(start.numberShape, "5-6-11+5-9-10");
+  assert.equal(start.resourceShape, "brick-wheat-ore+sheep-wheat-ore");
+  for (const settlement of start.settlements) {
+    assert.ok(settlement.z === 0 || settlement.z === 1);
+    assert.deepEqual(settlement.hexes.map((hex) => hex.slot).sort(), [0, 1, 2]);
+  }
+});

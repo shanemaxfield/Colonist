@@ -12,7 +12,8 @@
 import { listGames, getEvents, saveSummary, deleteGame, importGame } from "./lib/db.js";
 import { summarizeGame, SUMMARY_VERSION } from "./lib/summarize.js";
 import { buildReplay } from "./lib/replay.js";
-import { createReplayView, iconPicture, svg } from "./replay-view.js";
+import { createReplayView, HEX_FILL, icon, iconPicture, svg } from "./replay-view.js";
+import { CORNER_SLOTS } from "./lib/board.js";
 import {
   DIMENSIONS,
   RESOURCE_NAMES,
@@ -93,6 +94,73 @@ function awardIcon(kind) {
       : svg("path", { d: "M19 3 L21 5 L11 15 L9 13 Z M7 12 L12 17 M6 18 L9 15 M5 19 L6 18", "stroke-width": 2.4, "stroke-linecap": "round", "stroke-linejoin": "round" }));
 }
 
+// ---------- Starting settlement clusters ----------
+// A settlement is drawn as the hexes around its corner, laid out as on the
+// board, with a dot where the settlement stands.
+
+const HOT = "#c5161d";
+
+function hexPoints(cx, cy, r) {
+  const list = [];
+  for (let i = 0; i < 6; i++) {
+    const angle = (Math.PI / 3) * i - Math.PI / 2;
+    list.push((cx + Math.cos(angle) * r).toFixed(3) + "," + (cy + Math.sin(angle) * r).toFixed(3));
+  }
+  return list.join(" ");
+}
+
+// cells: [{ x, y, resource?, number? }] around the corner at 0,0.
+// show: "numbers", "resources" or "both".
+function cluster(cells, show, title) {
+  const ys = cells.map((cell) => cell.y);
+  const top = Math.min(-0.25, ...ys) - 1.08, bottom = Math.max(0.25, ...ys) + 1.08;
+  const root = svg("svg", { viewBox: `-1.85 ${top} 3.7 ${bottom - top}`, class: "cluster", role: "img", "aria-label": title }, svg("title", {}, title));
+  for (const cell of cells) {
+    const coloured = show !== "numbers" && cell.resource;
+    const fill = coloured ? HEX_FILL[cell.resource] || HEX_FILL.desert : "#f1eee2";
+    root.append(svg("polygon", { points: hexPoints(cell.x, cell.y, 0.94), fill, class: "cluster-hex" }));
+    const hot = cell.number === 6 || cell.number === 8;
+    if (show === "resources") {
+      if (cell.resource) root.append(icon(cell.resource, cell.x, cell.y, 1.25));
+    } else if (show === "numbers") {
+      if (cell.number) root.append(svg("text", { x: cell.x, y: cell.y, class: "cluster-num", fill: hot ? HOT : "#0f3d1d" }, String(cell.number)));
+    } else {
+      if (cell.resource) root.append(icon(cell.resource, cell.x, cell.y - 0.36, 0.8));
+      if (cell.number) {
+        root.append(
+          svg("rect", { x: cell.x - 0.42, y: cell.y + 0.02, width: 0.84, height: 0.62, rx: 0.14, class: "cluster-token" }),
+          svg("text", { x: cell.x, y: cell.y + 0.34, class: "cluster-num small", fill: hot ? HOT : "#0f3d1d" }, String(cell.number)));
+      }
+    }
+  }
+  root.append(svg("circle", { cx: 0, cy: 0, r: 0.22, class: "cluster-spot" }));
+  return root;
+}
+
+// One recorded settlement, in its real orientation on the board.
+function settlementCluster(settlement, show) {
+  const slots = CORNER_SLOTS[settlement.z] || CORNER_SLOTS[1];
+  const cells = settlement.hexes.map((hex, i) => ({ ...slots[hex.slot ?? i], resource: hex.resource, number: hex.number }));
+  const title = settlement.hexes.map((hex) => hex.resource + (hex.number ? " " + hex.number : "")).join(", ");
+  return cluster(cells, show, title);
+}
+
+// The two starting settlements of a game side by side.
+function startClusters(start, show) {
+  return h("span", { class: "clusters" }, ...start.settlements.map((settlement) => settlementCluster(settlement, show)));
+}
+
+// A group value such as "3-6-9+3-4-8" or "wood-brick-ore+sheep-wheat".
+// Games in one group can differ in orientation, so this uses a standard
+// layout: one hex on top, two below.
+function shapeClusters(value, show, label) {
+  const standard = [{ x: 0, y: -1 }, { x: -Math.sqrt(3) / 2, y: 0.5 }, { x: Math.sqrt(3) / 2, y: 0.5 }];
+  const groups = value.split("+").map((part) => part.split("-").filter(Boolean));
+  return h("span", { class: "clusters", title: label },
+    ...groups.map((items) =>
+      cluster(items.map((item, i) => ({ ...standard[i % 3], ...(show === "numbers" ? { number: Number(item) } : { resource: item }) })), show, items.join(", "))));
+}
+
 const pictures = (label, ...nodes) => h("span", { class: "pics", role: "img", "aria-label": label }, ...nodes);
 
 // "brick, sheep, wheat x2" -> ["brick", "sheep", "wheat", "wheat"]
@@ -117,8 +185,12 @@ function groupPicture(dimensionId, value, label) {
     if (value === "none") return pictures(label, h("span", { class: "pic-text" }, "✓ All five"));
     return pictures(label, ...value.split(", ").map((name) => resourceTile(name, true)), h("span", { class: "pic-text" }, label));
   }
-  if (dimensionId === "numbers" && value) return pictures(label, ...value.split("-").map((n) => numberToken(Number(n))));
-  if (dimensionId === "start-resources" && value) return pictures(label, ...expandResources(value).map((name) => resourceTile(name)));
+  if (dimensionId === "numbers" && value) {
+    return value.includes("+") ? shapeClusters(value, "numbers", label) : pictures(label, ...value.split("-").map((n) => numberToken(Number(n))));
+  }
+  if (dimensionId === "start-resources" && value) {
+    return value.includes("+") ? shapeClusters(value, "resources", label) : pictures(label, ...expandResources(value).map((name) => resourceTile(name)));
+  }
   if (dimensionId === "award") {
     const icons = value === "both" ? [awardIcon("road"), awardIcon("army")] : value === "road" || value === "army" ? [awardIcon(value)] : [];
     return pictures(label, ...icons, h("span", { class: "pic-text" }, label));
@@ -203,7 +275,7 @@ function gamesTable(list, extra) {
 
   const head = h("tr", {}, h("th", {}, "Started"), h("th", {}, "Opponents"));
   if (extra) head.append(h("th", { class: "num" }, extra.title));
-  head.append(h("th", {}, "Start numbers"), h("th", {}, "Start resources"), h("th", {}, "Result"));
+  head.append(h("th", {}, "Starting settlements"), h("th", {}, "Result"));
 
   const body = h("tbody");
   for (const game of list) {
@@ -215,8 +287,7 @@ function gamesTable(list, extra) {
     const cells = [h("td", {}, opponents || "–")];
     if (extra) cells.push(h("td", { class: "num" }, String(extra.value(game))));
     cells.push(
-      h("td", {}, start ? groupPicture("numbers", start.numberPattern, start.numberPattern) : h("span", { class: "muted" }, "Not recorded")),
-      h("td", {}, start ? groupPicture("start-resources", start.resourcePattern, start.resourcePattern) : h("span", { class: "muted" }, "Not recorded")),
+      h("td", {}, start ? startClusters(start, "both") : h("span", { class: "muted" }, "Not recorded")),
       h("td", {}, resultPill(summary))
     );
     body.append(linkRow(href("game", game.key), new Date(game.startedAt).toLocaleString(), ...cells));
@@ -530,13 +601,11 @@ function gameView(game) {
   // Starting settlements
   const startCard = h("section", { class: "card" }, h("h3", {}, "Starting settlements"));
   if (summary.start) {
+    const pair = h("div", { class: "clusters big" });
     summary.start.settlements.forEach((settlement, index) => {
-      const hexes = h("div", { class: "hexes" });
-      for (const hex of settlement.hexes) {
-        hexes.append(h("span", { class: "pics pair", title: hex.resource + (hex.number ? " " + hex.number : "") }, resourceTile(hex.resource), hex.number ? numberToken(hex.number) : null));
-      }
-      startCard.append(h("p", { class: "muted", style: index ? "margin-top:0.75rem" : "" }, index === 0 ? "First" : "Second"), hexes);
+      pair.append(h("figure", {}, settlementCluster(settlement, "both"), h("figcaption", { class: "muted" }, index === 0 ? "First" : "Second")));
     });
+    startCard.append(pair);
     startCard.append(h("p", { class: "muted note" }, summary.start.distinctResources + " of 5 resources"));
   } else {
     startCard.append(h("p", { class: "muted" }, "Not recorded: tracking began after the opening placements."));
