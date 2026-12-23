@@ -208,6 +208,15 @@ function formatDuration(ms) {
   return minutes < 60 ? minutes + " min" : Math.floor(minutes / 60) + " h " + (minutes % 60) + " min";
 }
 
+// "Dec 23" over "12:22 AM", with the year added for other years.
+function startedCell(time) {
+  const date = new Date(time);
+  const sameYear = date.getFullYear() === new Date().getFullYear();
+  const day = date.toLocaleDateString(undefined, sameYear ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" });
+  const clock = date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return h("span", { class: "when", title: date.toLocaleString() }, h("b", {}, day), h("small", {}, clock));
+}
+
 function resultText(summary) {
   if (!summary || !summary.result) return "Not finished";
   return summary.result.won ? "Won" : "Lost";
@@ -273,24 +282,22 @@ function linkRow(target, firstCell, ...cells) {
 function gamesTable(list, extra) {
   if (list.length === 0) return h("p", { class: "muted" }, "No games here yet.");
 
-  const head = h("tr", {}, h("th", {}, "Started"), h("th", {}, "Opponents"));
+  const head = h("tr", {}, h("th", {}, "Started"), h("th", {}, "Length"));
   if (extra) head.append(h("th", { class: "num" }, extra.title));
   head.append(h("th", {}, "Starting settlements"), h("th", {}, "Result"));
 
   const body = h("tbody");
   for (const game of list) {
     const summary = game.summary;
-    const opponents = summary
-      ? summary.players.filter((p) => p.color !== summary.me).map((p) => p.username).join(", ")
-      : "–";
     const start = summary && summary.start;
-    const cells = [h("td", {}, opponents || "–")];
+    const result = summary && summary.result;
+    const cells = [h("td", { class: "nowrap" }, result ? formatDuration(result.durationMs) : "–")];
     if (extra) cells.push(h("td", { class: "num" }, String(extra.value(game))));
     cells.push(
       h("td", {}, start ? startClusters(start, "both") : h("span", { class: "muted" }, "Not recorded")),
       h("td", {}, resultPill(summary))
     );
-    body.append(linkRow(href("game", game.key), new Date(game.startedAt).toLocaleString(), ...cells));
+    body.append(linkRow(href("game", game.key), startedCell(game.startedAt), ...cells));
   }
   return h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, head), body));
 }
@@ -367,8 +374,8 @@ function overviewView() {
   widgets.append(
     h("a", { class: "card tone-brick", href: href("d", "award") },
       h("h3", {}, "Awards"),
-      mini(["At the end", "At any point"], [awardRow("road", "Longest road", awards.longestRoad), awardRow("army", "Largest army", awards.largestArmy)]),
-      h("p", { class: "muted note" }, "Number of games in which you held the award."),
+      mini(["At end", "Ever"], [awardRow("road", "Longest road", awards.longestRoad), awardRow("army", "Largest army", awards.largestArmy)]),
+      h("p", { class: "muted note" }, "Games in which you held the award when the game ended, and at any point."),
       h("span", { class: "more" }, "View breakdown"))
   );
 
