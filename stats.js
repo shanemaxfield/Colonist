@@ -209,6 +209,19 @@ function formatDuration(ms) {
 }
 
 // "Dec 23" over "12:22 AM", with the year added for other years.
+// True when every opponent in the game was a bot.
+function isBotGame(summary) {
+  if (!summary) return false;
+  const opponents = summary.players.filter((player) => player.color !== summary.me);
+  return opponents.length > 0 && opponents.every((player) => player.isBot);
+}
+
+// The start time with a fixed slot on its left that holds the bot-game mark.
+function startedWithMark(game) {
+  const mark = isBotGame(game.summary) ? h("span", { class: "bot-mark", title: "Bot game: every opponent was a bot", role: "img", "aria-label": "Bot game" }, "B") : null;
+  return h("span", { class: "started" }, h("span", { class: "mark-slot" }, mark), startedCell(game.startedAt));
+}
+
 function startedCell(time) {
   const date = new Date(time);
   const sameYear = date.getFullYear() === new Date().getFullYear();
@@ -297,7 +310,7 @@ function gamesTable(list, extra) {
       h("td", {}, start ? startClusters(start, "both") : h("span", { class: "muted" }, "Not recorded")),
       h("td", {}, resultPill(summary))
     );
-    body.append(linkRow(href("game", game.key), startedCell(game.startedAt), ...cells));
+    body.append(linkRow(href("game", game.key), startedWithMark(game), ...cells));
   }
   return h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, head), body));
 }
