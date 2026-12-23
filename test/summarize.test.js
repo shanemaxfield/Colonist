@@ -252,3 +252,16 @@ test("keeps the start per settlement, with each hex's place around the corner", 
     assert.deepEqual(settlement.hexes.map((hex) => hex.slot).sort(), [0, 1, 2]);
   }
 });
+
+test("labels a game as bot, ranked or casual", () => {
+  const snapshot = (players, details) => [{
+    t: 1, msgType: MSG_BUILD_GAME,
+    payload: { playerColor: 1, gameState: clone(layout), playerUserStates: players, gameDetails: details, gameSettings: {} },
+  }];
+  const me = { selectedColor: 1, username: "me", isBot: false };
+  const bot = (color) => ({ selectedColor: color, username: "b" + color, isBot: true });
+  const human = (color) => ({ selectedColor: color, username: "h" + color, isBot: false });
+  assert.equal(summarizeGame(snapshot([me, bot(2), bot(3)], { isRanked: false })).mode, "bot");
+  assert.equal(summarizeGame(snapshot([me, human(2), bot(3)], { isRanked: false })).mode, "casual");
+  assert.equal(summarizeGame(snapshot([me, human(2), human(3)], { isRanked: true })).mode, "ranked");
+});

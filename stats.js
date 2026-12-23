@@ -219,17 +219,11 @@ function awardCell(result) {
   return h("span", { class: "pics", role: "img", "aria-label": label, title: label }, ...held.map(([kind]) => awardIcon(kind)));
 }
 
-// True when every opponent in the game was a bot.
-function isBotGame(summary) {
-  if (!summary) return false;
-  const opponents = summary.players.filter((player) => player.color !== summary.me);
-  return opponents.length > 0 && opponents.every((player) => player.isBot);
-}
-
-// The start time with a fixed slot on its left that holds the bot-game mark.
-function startedWithMark(game) {
-  const mark = isBotGame(game.summary) ? h("span", { class: "bot-mark", title: "Bot game: every opponent was a bot", role: "img", "aria-label": "Bot game" }, "B") : null;
-  return h("span", { class: "started" }, h("span", { class: "mark-slot" }, mark), startedCell(game.startedAt));
+// A small tag saying whether the game was against bots, casual or ranked.
+function modeTag(summary) {
+  const mode = summary && summary.mode;
+  const label = { bot: "Bot", casual: "Casual", ranked: "Ranked" }[mode];
+  return label ? h("span", { class: "mode " + mode }, label) : h("span", { class: "muted" }, "–");
 }
 
 function startedCell(time) {
@@ -305,7 +299,7 @@ function linkRow(target, firstCell, ...cells) {
 function gamesTable(list, extra) {
   if (list.length === 0) return h("p", { class: "muted" }, "No games here yet.");
 
-  const head = h("tr", {}, h("th", {}, "Started"), h("th", {}, "Length"));
+  const head = h("tr", {}, h("th", {}, "Type"), h("th", {}, "Started"), h("th", {}, "Length"));
   if (extra) head.append(h("th", { class: "num" }, extra.title));
   head.append(h("th", {}, "Starting settlements"), h("th", {}, "Award"), h("th", {}, "Result"));
 
@@ -321,7 +315,10 @@ function gamesTable(list, extra) {
       h("td", {}, awardCell(result)),
       h("td", {}, resultPill(summary))
     );
-    body.append(linkRow(href("game", game.key), startedWithMark(game), ...cells));
+    const target = href("game", game.key);
+    const row = h("tr", { class: "link", onclick: () => (location.hash = target) });
+    row.append(h("td", {}, modeTag(summary)), h("td", {}, h("a", { href: target }, startedCell(game.startedAt))), ...cells);
+    body.append(row);
   }
   return h("div", { class: "table-wrap" }, h("table", {}, h("thead", {}, head), body));
 }

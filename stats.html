@@ -183,15 +183,15 @@
     td.bar-cell .bar { display: block; }
     tr.link { cursor: pointer; }
     tr.link:hover td { background: var(--hover); }
-    tr.link td:first-child a { color: inherit; text-decoration: none; font-weight: 700; }
+    tr.link td a { color: inherit; text-decoration: none; font-weight: 700; }
     tr.link td:last-child::after { content: "›"; color: var(--muted); margin-left: 0.6rem; }
     .me { font-weight: 800; }
     .when { display: inline-flex; flex-direction: column; line-height: 1.25; white-space: nowrap; }
     .when small { font-weight: 500; color: var(--muted); font-size: 0.8rem; }
     .nowrap { white-space: nowrap; }
-    .started { display: inline-flex; align-items: center; gap: 0.5rem; }
-    .mark-slot { width: 1.25rem; flex: none; display: inline-flex; justify-content: center; }
-    .bot-mark { width: 1.2rem; height: 1.2rem; border-radius: 50%; border: 2px solid var(--bad); color: var(--bad); font-size: 0.68rem; font-weight: 800; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
+    .mode { display: inline-block; padding: 0.05rem 0.45rem; border-radius: 6px; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; color: #fff; background: var(--muted); }
+    .mode.casual { background: var(--sea-2); }
+    .mode.ranked { background: var(--gold); color: #3a2a00; }
 
     /* Result pills. */
     .pill { display: inline-block; padding: 0.05rem 0.6rem; border-radius: 999px; font-size: 0.8rem; font-weight: 800; border: 2px solid currentColor; white-space: nowrap; }
