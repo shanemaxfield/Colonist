@@ -209,6 +209,16 @@ function formatDuration(ms) {
 }
 
 // "Dec 23" over "12:22 AM", with the year added for other years.
+// Icons for the awards held when the game ended, or a dash.
+function awardCell(result) {
+  const held = [];
+  if (result && result.longestRoad) held.push(["road", "Longest road"]);
+  if (result && result.largestArmy) held.push(["army", "Largest army"]);
+  if (held.length === 0) return h("span", { class: "muted" }, "–");
+  const label = held.map(([, name]) => name).join(" and ");
+  return h("span", { class: "pics", role: "img", "aria-label": label, title: label }, ...held.map(([kind]) => awardIcon(kind)));
+}
+
 // True when every opponent in the game was a bot.
 function isBotGame(summary) {
   if (!summary) return false;
@@ -297,7 +307,7 @@ function gamesTable(list, extra) {
 
   const head = h("tr", {}, h("th", {}, "Started"), h("th", {}, "Length"));
   if (extra) head.append(h("th", { class: "num" }, extra.title));
-  head.append(h("th", {}, "Starting settlements"), h("th", {}, "Result"));
+  head.append(h("th", {}, "Starting settlements"), h("th", {}, "Award"), h("th", {}, "Result"));
 
   const body = h("tbody");
   for (const game of list) {
@@ -308,6 +318,7 @@ function gamesTable(list, extra) {
     if (extra) cells.push(h("td", { class: "num" }, String(extra.value(game))));
     cells.push(
       h("td", {}, start ? startClusters(start, "both") : h("span", { class: "muted" }, "Not recorded")),
+      h("td", {}, awardCell(result)),
       h("td", {}, resultPill(summary))
     );
     body.append(linkRow(href("game", game.key), startedWithMark(game), ...cells));
