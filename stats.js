@@ -16,7 +16,9 @@ import { createReplayView, iconPicture, svg } from "./replay-view.js";
 import {
   DIMENSIONS,
   RESOURCE_NAMES,
+  awardTotals,
   breakdown,
+  devCardTotals,
   findDimension,
   record,
   resourcesOf,
@@ -110,6 +112,7 @@ function groupPicture(dimensionId, value, label) {
     const pips = RESOURCE_NAMES.map((_, i) => h("span", { class: "pip-hex" + (i < count ? " on" : "") }));
     return pictures(label, ...pips, h("span", { class: "pic-text" }, label));
   }
+  if (dimensionId === "without" && value !== "none") return pictures(label, resourceTile(value, true), h("span", { class: "pic-text" }, label));
   if (dimensionId === "missing") {
     if (value === "none") return pictures(label, h("span", { class: "pic-text" }, "✓ All five"));
     return pictures(label, ...value.split(", ").map((name) => resourceTile(name, true)), h("span", { class: "pic-text" }, label));
@@ -242,11 +245,15 @@ function recordLine(list) {
 // ---------- Views ----------
 // Each view returns { crumbs: [[label, href]...], content: Node }.
 
-function dashboardView() {
-  const overall = record(games);
-  const distinct = breakdown(games, findDimension("distinct"));
-  const fourStarts = distinct.rows.find((row) => row.value === "4");
+function tabs(active) {
+  const tab = (id, label, target) =>
+    h("a", { class: "tab" + (active === id ? " active" : ""), href: target, "aria-current": active === id ? "page" : null }, label);
+  return h("nav", { class: "tabs", "aria-label": "Sections" }, tab("overview", "Overview", "#/"), tab("analytics", "Analytics", href("analytics")));
+}
 
+// Overview: the base totals.
+function overviewView() {
+  const overall = record(games);
   const tile = (target, value, label, tone, mark) =>
     h("a", { class: "card tile tone-" + tone, href: target },
       h("span", { class: "badge", "aria-hidden": "true" }, mark),
@@ -256,8 +263,8 @@ function dashboardView() {
     "div",
     { class: "tiles" },
     tile(href("games"), String(games.length), "Games recorded", "sea", "#"),
-    tile(href("d", "result"), overall.wins + " of " + overall.finished, "Finished games won", "wheat", "★"),
-    tile(href("d", "distinct", "4"), String(fourStarts ? fourStarts.games.length : 0), "Starts with only 4 resources", "brick", "4")
+    tile(href("d", "result"), overall.wins + " – " + overall.losses, "Won – lost", "wheat", "★"),
+    tile(href("d", "result"), winRate(overall), "Win rate, finished games", "wood", "%")
   );
 
   const widgets = h("div", { class: "widgets" });
@@ -265,32 +272,47 @@ function dashboardView() {
   // Resources collected
   const totals = resourceTotals(games);
   const most = Math.max(1, ...totals.map((row) => row.total));
+  const sum = totals.reduce((total, row) => total + row.total, 0);
   const resourceList = h("ul");
   for (const row of totals) {
     resourceList.append(
       h("li", { class: "row" }, h("span", { class: "label" }, resourceLabel(row.name)), bar(row.total / most, row.name), h("span", { class: "count" }, String(row.total)))
     );
   }
+  resourceList.append(h("li", { class: "row total" }, h("span", {}, "Total"), h("span", { class: "count" }, String(sum))));
   widgets.append(
     h("a", { class: "card tone-sea", href: href("resources") }, h("h3", {}, "Resources collected"), resourceList, h("span", { class: "more" }, "View breakdown"))
   );
 
-  // One widget per dimension
-  for (const [index, dimension] of DIMENSIONS.entries()) {
-    const tone = WIDGET_TONES[index % WIDGET_TONES.length];
-    const { rows } = breakdown(games, dimension);
-    const list = h("ul");
-    if (rows.length === 0) list.append(h("li", { class: "muted" }, "No data yet"));
-    for (const row of rows.slice(0, 4)) {
-      list.append(
-        h("li", { class: "row" }, h("span", {}, groupPicture(dimension.id, row.value, row.label)), h("span", { class: "count" }, plural(row.games.length, "game")))
-      );
-    }
-    const more = rows.length > 4 ? "View all " + rows.length : "View breakdown";
-    widgets.append(
-      h("a", { class: "card tone-" + tone, href: href("d", dimension.id) }, h("h3", {}, dimension.title), list, h("span", { class: "more" }, more))
-    );
-  }
+  // Awards
+  const awards = awardTotals(games);
+  const mini = (headings, rows) =>
+    h("table", { class: "mini" },
+      h("thead", {}, h("tr", {}, h("th", {}, ""), ...headings.map((text) => h("th", { class: "num" }, text)))),
+      h("tbody", {}, ...rows));
+  const awardRow = (kind, label, counts) =>
+    h("tr", {}, h("td", {}, h("span", { class: "pics" }, awardIcon(kind), h("span", { class: "pic-text" }, label))),
+      h("td", { class: "num" }, String(counts.atEnd)), h("td", { class: "num" }, String(counts.ever)));
+  widgets.append(
+    h("a", { class: "card tone-brick", href: href("d", "award") },
+      h("h3", {}, "Awards"),
+      mini(["At the end", "At any point"], [awardRow("road", "Longest road", awards.longestRoad), awardRow("army", "Largest army", awards.largestArmy)]),
+      h("p", { class: "muted note" }, "Number of games in which you held the award."),
+      h("span", { class: "more" }, "View breakdown"))
+  );
+
+  // Development cards
+  const dev = devCardTotals(games);
+  const devRows = dev.rows.map((row) =>
+    h("tr", {}, h("td", {}, row.label), h("td", { class: "num" }, String(row.bought)), h("td", { class: "num" }, row.card === "victoryPoint" ? "–" : String(row.played))));
+  devRows.push(h("tr", { class: "total" }, h("td", {}, "Total"), h("td", { class: "num" }, String(dev.bought)), h("td", { class: "num" }, String(dev.played))));
+  widgets.append(
+    h("a", { class: "card tone-ore", href: href("analytics") },
+      h("h3", {}, "Development cards"),
+      mini(["Drawn", "Played"], devRows),
+      h("p", { class: "muted note" }, "Your own cards. Victory point cards are never played."),
+      h("span", { class: "more" }, "Win rates in Analytics"))
+  );
 
   const recent = h(
     "section",
@@ -302,7 +324,43 @@ function dashboardView() {
     games.length > 5 ? h("p", { class: "note" }, h("a", { href: href("games") }, "All " + games.length + " games")) : null
   );
 
-  return { crumbs: [], content: h("div", {}, tiles, widgets, recent) };
+  return { crumbs: [], content: h("div", {}, tabs("overview"), tiles, widgets, recent) };
+}
+
+// Analytics: how results vary with the start, the board and the cards played.
+const ANALYTICS_SECTIONS = [
+  ["start", "Your start"],
+  ["board", "The board"],
+  ["dev", "Development cards"],
+  ["end", "How games ended"],
+];
+
+function analyticsView() {
+  const content = h("div", {}, tabs("analytics"));
+  let tone = 0;
+  for (const [section, title] of ANALYTICS_SECTIONS) {
+    const widgets = h("div", { class: "widgets" });
+    for (const dimension of DIMENSIONS.filter((candidate) => candidate.section === section)) {
+      const { rows } = breakdown(games, dimension);
+      const list = h("ul");
+      if (rows.length === 0) list.append(h("li", { class: "muted" }, "No data yet"));
+      for (const row of rows.slice(0, 5)) {
+        list.append(
+          h("li", { class: "row" },
+            h("span", {}, groupPicture(dimension.id, row.value, row.label)),
+            h("span", { class: "count", title: row.wins + " won, " + row.losses + " lost" },
+              dimension.id === "result" ? plural(row.games.length, "game") : row.wins + "–" + row.losses + " · " + winRate(row)))
+        );
+      }
+      const more = rows.length > 5 ? "View all " + rows.length : "View breakdown";
+      widgets.append(
+        h("a", { class: "card tone-" + WIDGET_TONES[tone++ % WIDGET_TONES.length], href: href("d", dimension.id) }, h("h3", {}, dimension.title), list, h("span", { class: "more" }, more))
+      );
+    }
+    content.append(h("h2", { class: "section-title" }, title), widgets);
+  }
+  content.append(h("p", { class: "muted note" }, "Each row shows won–lost and win rate for finished games. With few games in a row, the percentage means little."));
+  return { crumbs: [], content };
 }
 
 function dimensionView(dimension) {
@@ -339,7 +397,7 @@ function dimensionView(dimension) {
   note += " Win rate covers finished games only.";
 
   return {
-    crumbs: [[dimension.title, null]],
+    crumbs: [["Analytics", href("analytics")], [dimension.title, null]],
     content: h(
       "div",
       {},
@@ -354,7 +412,7 @@ function groupView(dimension, value) {
   const label = row ? row.label : dimension.label(value) || value;
   const list = row ? row.games : [];
   return {
-    crumbs: [[dimension.title, href("d", dimension.id)], [label, null]],
+    crumbs: [["Analytics", href("analytics")], [dimension.title, href("d", dimension.id)], [label, null]],
     content: h(
       "div",
       {},
@@ -560,7 +618,8 @@ function notFoundView() {
 
 function resolve() {
   const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
-  if (parts.length === 0) return dashboardView();
+  if (parts.length === 0) return overviewView();
+  if (parts[0] === "analytics" && parts.length === 1) return analyticsView();
 
   if (parts[0] === "d" && parts.length <= 3) {
     const dimension = findDimension(parts[1]);
@@ -588,7 +647,7 @@ function draw() {
   const trail = document.getElementById("crumbs");
   trail.replaceChildren();
   if (crumbs.length) {
-    trail.append(h("a", { href: "#/" }, "Dashboard"));
+    trail.append(h("a", { href: "#/" }, "Overview"));
     for (const [label, target] of crumbs) {
       trail.append(h("span", { class: "sep" }, "›"), target ? h("a", { href: target }, label) : h("span", {}, label));
     }

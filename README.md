@@ -49,6 +49,8 @@ A game page shows the result, award, length, starting settlements, resources col
 
 ### Replay
 
+The stats page has two tabs. **Overview** shows the base totals: games, won and lost, resources collected, awards held (at the end and at any point) and your development cards drawn and played by type. **Analytics** shows win rates by how you started (resources missing, starting numbers), by the board (ports you built on, where the desert was) and by development cards played. Every card opens the games behind it.
+
 **Watch replay** on a game page steps through the game: an illustrated board (terrain tiles, number tokens, ports, robber, roads, settlements and cities), a panel per player (victory points, cards, development cards, knights, road length, awards), the last roll, your hand as cards, and an event log. The artwork is drawn for this project; none of it is taken from colonist.io. Step with the buttons, the slider, the arrow keys, or by clicking a log line; space plays and pauses. Pieces placed in the current step are highlighted.
 
 Opponents' cards are hidden by the server, so only their counts are shown; your own hand is shown in full. A game joined part-way replays from the point recording began.

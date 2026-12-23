@@ -200,3 +200,44 @@ test("totals resources per type across games", () => {
   // rolls 5 + 2 + 0 + 0 + 3, plus one starting card in each of the four games with a start
   assert.deepEqual(wood, { name: "wood", total: 14, perGame: 14 / 6, best: 6 });
 });
+
+test("records development cards, ports, desert position and awards ever held", () => {
+  const games = JSON.parse(readFileSync(new URL("./fixtures/recorded-games.json", import.meta.url))).games;
+  const full = summarizeGame(games.find((game) => game.key.startsWith("brick4235")).events);
+  assert.deepEqual(full.devCards.bought, { knight: 2, victoryPoint: 2, monopoly: 1, roadBuilding: 0, yearOfPlenty: 0 });
+  assert.deepEqual(full.devCards.played, { knight: 2, victoryPoint: 0, monopoly: 1, roadBuilding: 0, yearOfPlenty: 0 });
+  assert.deepEqual(full.ports, { generic: false, resources: ["brick", "sheep"] });
+  assert.equal(full.desert, "coast");
+  assert.deepEqual(full.everHeld, { longestRoad: true, largestArmy: false });
+
+  const late = summarizeGame(games.find((game) => game.key.startsWith("ore8849")).events);
+  assert.deepEqual(late.ports, { generic: false, resources: ["sheep"] });
+  assert.equal(late.desert, "inner");
+  assert.deepEqual(late.everHeld, { longestRoad: false, largestArmy: true });
+});
+
+test("a game missing two resources counts under both in the 'without' breakdown", () => {
+  const game = (resources, won) => ({ summary: { start: { resources }, result: { won } } });
+  const games = [
+    game({ wood: 1, brick: 1, sheep: 1, wheat: 0, ore: 0 }, true),
+    game({ wood: 1, brick: 1, sheep: 1, wheat: 1, ore: 0 }, false),
+    game({ wood: 1, brick: 1, sheep: 1, wheat: 1, ore: 1 }, true),
+  ];
+  const { rows } = breakdown(games, findDimension("without"));
+  const byValue = Object.fromEntries(rows.map((row) => [row.value, [row.wins, row.losses]]));
+  assert.deepEqual(byValue, { wheat: [1, 0], ore: [1, 1], none: [1, 0] });
+});
+
+test("groups games by ports, desert and development cards played", () => {
+  const dev = (monopoly) => ({ bought: { knight: 0, victoryPoint: 0, monopoly, roadBuilding: 0, yearOfPlenty: 0 }, played: { knight: 0, victoryPoint: 0, monopoly, roadBuilding: 0, yearOfPlenty: 0 } });
+  const games = [
+    { summary: { ports: { generic: true, resources: ["ore"] }, desert: "centre", devCards: dev(4), result: { won: true } } },
+    { summary: { ports: { generic: false, resources: [] }, desert: "coast", devCards: dev(0), result: { won: false } } },
+    { summary: { ports: { generic: true, resources: [] }, desert: "coast", devCards: null, result: { won: true } } },
+  ];
+  const values = (id) => breakdown(games, findDimension(id)).rows.map((row) => row.value + ":" + row.games.length);
+  assert.deepEqual(values("ports"), ["generic:1", "both:1", "none:1"]);
+  assert.deepEqual(values("desert"), ["centre:1", "coast:2"]);
+  assert.deepEqual(values("dev-monopoly"), ["0:1", "3+:1"]);
+  assert.equal(breakdown(games, findDimension("dev-monopoly")).excluded, 1);
+});
