@@ -115,6 +115,18 @@
     table.mini .pics { flex-wrap: nowrap; white-space: nowrap; }
     table.mini th { white-space: nowrap; text-align: right; }
     table.mini tr.total td { font-weight: 800; border-top-style: solid; }
+    /* All-time totals widget */
+    .widgets section.card { margin-top: 0; }
+    /* Three fixed columns, so a single widget stays in the top-left slot. */
+    .widgets.fixed { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    @media (max-width: 860px) { .widgets.fixed { grid-template-columns: 1fr; } }
+    .switch { display: flex; gap: 0.25rem; padding: 0.2rem; margin-bottom: 0.8rem; background: var(--line); border-radius: 10px; }
+    .switch button { flex: 1; padding: 0.25rem 0.4rem; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 0.85rem; white-space: nowrap; }
+    .switch button:active { transform: none; margin: 0; }
+    .switch button.on { background: var(--card); color: var(--text); box-shadow: 0 1px 0 var(--edge); }
+    .totals-body { min-height: 15.5rem; }
+    .totals .more { display: inline-block; margin-top: 0.7rem; font-size: 0.82rem; font-weight: 700; color: var(--accent); text-decoration: none; }
+    .totals .more::after { content: " ›"; }
     li.row.total { font-weight: 800; border-top-style: solid; }
     li.row .label.wide { min-width: 7.2rem; }
     .crumbs { margin-top: 1.6rem; font-size: 0.9rem; color: var(--muted); min-height: 1.4rem; font-weight: 600; }

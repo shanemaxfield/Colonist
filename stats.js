@@ -350,6 +350,71 @@ function tabs(active) {
   return h("nav", { class: "tabs", "aria-label": "Sections" }, tab("overview", "Overview", "#/"), tab("analytics", "Analytics", href("analytics")));
 }
 
+// All-time totals with a switch between resources, awards and development cards.
+let totalsTab = "resources"; // remembered while the page stays open
+
+function totalsWidget() {
+  const mini = (headings, rows) =>
+    h("table", { class: "mini" },
+      h("thead", {}, h("tr", {}, h("th", {}, ""), ...headings.map((text) => h("th", { class: "num" }, text)))),
+      h("tbody", {}, ...rows));
+
+  const panels = {
+    resources: () => {
+      const totals = resourceTotals(games);
+      const most = Math.max(1, ...totals.map((row) => row.total));
+      const sum = totals.reduce((total, row) => total + row.total, 0);
+      const list = h("ul");
+      for (const row of totals) {
+        list.append(h("li", { class: "row" }, h("span", { class: "label" }, resourceLabel(row.name)), bar(row.total / most, row.name), h("span", { class: "count" }, String(row.total))));
+      }
+      list.append(h("li", { class: "row total" }, h("span", {}, "Total"), h("span", { class: "count" }, String(sum))));
+      return [list, h("a", { class: "more", href: href("resources") }, "View breakdown")];
+    },
+    awards: () => {
+      const awards = awardTotals(games);
+      const row = (kind, label, counts) =>
+        h("tr", {}, h("td", {}, h("span", { class: "pics" }, awardIcon(kind), h("span", { class: "pic-text" }, label))),
+          h("td", { class: "num" }, String(counts.atEnd)), h("td", { class: "num" }, String(counts.ever)));
+      return [
+        mini(["At end", "Ever"], [row("road", "Longest road", awards.longestRoad), row("army", "Largest army", awards.largestArmy)]),
+        h("p", { class: "muted note" }, "Games in which you held the award when the game ended, and at any point."),
+        h("a", { class: "more", href: href("d", "award") }, "View breakdown"),
+      ];
+    },
+    dev: () => {
+      const dev = devCardTotals(games);
+      const rows = dev.rows.map((row) =>
+        h("tr", {}, h("td", {}, row.label), h("td", { class: "num" }, String(row.bought)), h("td", { class: "num" }, row.card === "victoryPoint" ? "–" : String(row.played))));
+      rows.push(h("tr", { class: "total" }, h("td", {}, "Total"), h("td", { class: "num" }, String(dev.bought)), h("td", { class: "num" }, String(dev.played))));
+      return [
+        mini(["Drawn", "Played"], rows),
+        h("p", { class: "muted note" }, "Your own cards. Victory point cards are never played."),
+        h("a", { class: "more", href: href("analytics") }, "Win rates in Analytics"),
+      ];
+    },
+  };
+  const labels = [["resources", "Resources"], ["awards", "Awards"], ["dev", "Dev cards"]];
+
+  const body = h("div", { class: "totals-body" });
+  const switcher = h("div", { class: "switch", role: "tablist", "aria-label": "Totals" });
+  const buttons = labels.map(([id, label]) => {
+    const button = h("button", { type: "button", role: "tab", onclick: () => show(id) }, label);
+    switcher.append(button);
+    return [id, button];
+  });
+  function show(id) {
+    totalsTab = panels[id] ? id : "resources";
+    for (const [name, button] of buttons) {
+      button.classList.toggle("on", name === totalsTab);
+      button.setAttribute("aria-selected", String(name === totalsTab));
+    }
+    body.replaceChildren(...panels[totalsTab]());
+  }
+  show(totalsTab);
+  return h("section", { class: "card tone-sea totals" }, h("h3", {}, "All-time totals"), switcher, body);
+}
+
 // Overview: the base totals.
 function overviewView() {
   const overall = record(games);
@@ -366,52 +431,7 @@ function overviewView() {
     tile(href("d", "result"), winRate(overall), "Win rate, finished games", "wood", "%")
   );
 
-  const widgets = h("div", { class: "widgets" });
-
-  // Resources collected
-  const totals = resourceTotals(games);
-  const most = Math.max(1, ...totals.map((row) => row.total));
-  const sum = totals.reduce((total, row) => total + row.total, 0);
-  const resourceList = h("ul");
-  for (const row of totals) {
-    resourceList.append(
-      h("li", { class: "row" }, h("span", { class: "label" }, resourceLabel(row.name)), bar(row.total / most, row.name), h("span", { class: "count" }, String(row.total)))
-    );
-  }
-  resourceList.append(h("li", { class: "row total" }, h("span", {}, "Total"), h("span", { class: "count" }, String(sum))));
-  widgets.append(
-    h("a", { class: "card tone-sea", href: href("resources") }, h("h3", {}, "Resources collected"), resourceList, h("span", { class: "more" }, "View breakdown"))
-  );
-
-  // Awards
-  const awards = awardTotals(games);
-  const mini = (headings, rows) =>
-    h("table", { class: "mini" },
-      h("thead", {}, h("tr", {}, h("th", {}, ""), ...headings.map((text) => h("th", { class: "num" }, text)))),
-      h("tbody", {}, ...rows));
-  const awardRow = (kind, label, counts) =>
-    h("tr", {}, h("td", {}, h("span", { class: "pics" }, awardIcon(kind), h("span", { class: "pic-text" }, label))),
-      h("td", { class: "num" }, String(counts.atEnd)), h("td", { class: "num" }, String(counts.ever)));
-  widgets.append(
-    h("a", { class: "card tone-brick", href: href("d", "award") },
-      h("h3", {}, "Awards"),
-      mini(["At end", "Ever"], [awardRow("road", "Longest road", awards.longestRoad), awardRow("army", "Largest army", awards.largestArmy)]),
-      h("p", { class: "muted note" }, "Games in which you held the award when the game ended, and at any point."),
-      h("span", { class: "more" }, "View breakdown"))
-  );
-
-  // Development cards
-  const dev = devCardTotals(games);
-  const devRows = dev.rows.map((row) =>
-    h("tr", {}, h("td", {}, row.label), h("td", { class: "num" }, String(row.bought)), h("td", { class: "num" }, row.card === "victoryPoint" ? "–" : String(row.played))));
-  devRows.push(h("tr", { class: "total" }, h("td", {}, "Total"), h("td", { class: "num" }, String(dev.bought)), h("td", { class: "num" }, String(dev.played))));
-  widgets.append(
-    h("a", { class: "card tone-ore", href: href("analytics") },
-      h("h3", {}, "Development cards"),
-      mini(["Drawn", "Played"], devRows),
-      h("p", { class: "muted note" }, "Your own cards. Victory point cards are never played."),
-      h("span", { class: "more" }, "Win rates in Analytics"))
-  );
+  const widgets = h("div", { class: "widgets fixed" }, totalsWidget());
 
   const recent = h(
     "section",
